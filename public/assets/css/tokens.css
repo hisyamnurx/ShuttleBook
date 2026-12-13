@@ -1,0 +1,75 @@
+:root {
+  /* Palet warna berdasarkan desain Figma dan logo ShuttleBook */
+  --sb-primary-dark: #063C39;
+  --sb-primary-darker: #042B29;
+  --sb-primary-mid: #075652;
+  --sb-primary: #008981;
+  --sb-primary-hover: #006B63;
+  --sb-primary-aqua: #74DBD0;
+  --sb-primary-soft: #E3F4F0;
+  --sb-primary-soft-2: #D1EEEA;
+
+  --sb-accent: #FFA407;
+  --sb-accent-dark: #F88000;
+  --sb-accent-text: #975100;
+  --sb-accent-soft: #FFF2DB;
+
+  /* Warna netral dan latar elemen */
+  --sb-bg: #F4F7F6;
+  --sb-surface: #FFFFFF;
+  --sb-surface-subtle: #F8FAFA;
+  --sb-surface-muted: #EAF0EE;
+  --sb-border: #DDE7E4;
+  --sb-border-strong: #C4D5D1;
+  --sb-ink: #101B1A;
+  --sb-text-secondary: #415452;
+  --sb-text-muted: #647572;
+  --sb-text-inverse: #FFFFFF;
+
+  /* Warna penanda status */
+  --sb-success: #008981;
+  --sb-success-dark: #065E49;
+  --sb-success-bg: #E3F4F0;
+  --sb-warning: #FFA407;
+  --sb-warning-text: #975100;
+  --sb-warning-bg: #FFF2DB;
+  --sb-danger: #B42318;
+  --sb-danger-text: #9A4134;
+  --sb-danger-bg: #FCEEEA;
+  --sb-info: #0284C7;
+  --sb-info-bg: #E0F2FE;
+
+  /* Tipografi */
+  --sb-font-display: 'Manrope', 'Cairo', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --sb-font-body: 'DM Sans', 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+
+  /* Jarak antarelemen dan kelengkungan sudut */
+  --sb-radius-xs: 6px;
+  --sb-radius-sm: 10px;
+  --sb-radius-md: 14px;
+  --sb-radius-lg: 20px;
+  --sb-radius-pill: 9999px;
+
+  --sb-container: 1200px;
+  --sb-sidebar-w: 252px;
+  --sb-navbar-h: 64px;
+
+  /* Bayangan */
+  --sb-shadow-sm: 0 1px 2px rgba(6, 60, 57, 0.05);
+  --sb-shadow-card: 0 1px 3px rgba(6, 60, 57, 0.04), 0 8px 24px -6px rgba(6, 60, 57, 0.06);
+  --sb-shadow-popover: 0 4px 12px rgba(6, 60, 57, 0.08), 0 16px 36px -8px rgba(6, 60, 57, 0.14);
+  --sb-shadow-modal: 0 24px 60px -12px rgba(6, 60, 57, 0.28);
+
+  /* Transisi dan gerakan */
+  --sb-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --sb-dur-fast: 140ms;
+  --sb-dur-med: 220ms;
+  --sb-dur-slow: 360ms;
+
+  /* Urutan lapisan tampilan */
+  --sb-z-sticky: 30;
+  --sb-z-drawer: 60;
+  --sb-z-modal: 200;
+  --sb-z-dropdown: 260;
+  --sb-z-toast: 300;
+}

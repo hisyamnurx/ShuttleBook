@@ -1,0 +1,14 @@
+{
+  "name": "kelompok3/shuttlebook",
+  "description": "ShuttleBook - Sistem Reservasi Lapangan Badminton Berbasis Web",
+  "type": "project",
+  "require": {
+    "php": ">=8.3",
+    "dompdf/dompdf": "^3.1"
+  },
+  "autoload": {
+    "psr-4": {
+      "ShuttleBook\\": "src/"
+    }
+  }
+}

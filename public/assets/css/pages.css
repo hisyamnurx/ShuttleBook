@@ -1,0 +1,872 @@
+/* Bagian utama beranda sesuai desain Figma */
+.sb-hero {
+  background: linear-gradient(135deg, var(--sb-primary-dark) 0%, #053532 65%, #074C48 100%);
+  color: #FFFFFF;
+  border-radius: var(--sb-radius-lg);
+  padding: 40px 42px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  gap: 32px;
+  align-items: center;
+  box-shadow: var(--sb-shadow-card);
+  position: relative;
+  overflow: hidden;
+}
+
+.sb-hero__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--sb-primary-aqua);
+  margin-bottom: 14px;
+}
+
+.sb-hero h1 {
+  color: #FFFFFF;
+  font-size: clamp(2rem, 3.6vw, 3.05rem);
+  line-height: 1.08;
+  margin-bottom: 14px;
+}
+
+.sb-hero__lead {
+  color: rgba(255, 255, 255, 0.84);
+  font-size: 0.98rem;
+  max-width: 460px;
+  margin-bottom: 24px;
+}
+
+.sb-court-art {
+  background: rgba(7, 86, 82, 0.58);
+  border: 1px solid rgba(116, 219, 208, 0.22);
+  border-radius: var(--sb-radius-md);
+  padding: 20px;
+}
+
+.sb-court-art--sm {
+  padding: 12px;
+  background: linear-gradient(135deg, var(--sb-primary-dark), var(--sb-primary-mid));
+  border-radius: var(--sb-radius-sm);
+}
+
+/* Bilah pencarian */
+.sb-search-bar {
+  margin-top: -18px;
+  position: relative;
+  z-index: 5;
+  background: var(--sb-surface);
+  border: 1px solid var(--sb-border);
+  border-radius: var(--sb-radius-md);
+  box-shadow: var(--sb-shadow-card);
+  padding: 16px 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.15fr) minmax(0, 1.18fr) auto;
+  gap: 16px;
+  align-items: end;
+}
+
+.sb-search-item {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  min-width: 0;
+}
+
+@media (min-width: 961px) {
+  .sb-search-item:not(:last-of-type) {
+    border-right: 1px solid var(--sb-border);
+    padding-right: 16px;
+  }
+}
+
+.sb-search-item .sb-field {
+  min-width: 0;
+}
+
+.sb-search-item__icon {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--sb-radius-sm);
+  background: var(--sb-primary-soft);
+  color: var(--sb-primary-dark);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sb-search-static {
+  min-height: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--sb-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Kalender dan deretan tanggal */
+.sb-date-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  margin: 14px 0 18px;
+}
+
+.sb-date-chip {
+  border: 1px solid var(--sb-border);
+  background: var(--sb-surface);
+  border-radius: var(--sb-radius-sm);
+  padding: 10px 6px;
+  text-align: center;
+  cursor: pointer;
+  transition: all var(--sb-dur-fast) var(--sb-ease);
+}
+
+.sb-date-chip:hover:not(.is-active) {
+  border-color: var(--sb-primary);
+  background: var(--sb-primary-soft);
+}
+
+.sb-date-chip.is-active {
+  background: var(--sb-primary-dark);
+  border-color: var(--sb-primary-dark);
+  color: #FFFFFF;
+}
+
+.sb-date-chip__day {
+  display: block;
+  font-size: 0.76rem;
+  opacity: 0.8;
+}
+
+.sb-date-chip__num {
+  display: block;
+  font-family: var(--sb-font-display);
+  font-size: 1.08rem;
+  font-weight: 800;
+}
+
+/* Panel kalender interaktif */
+.sb-cal-wrap {
+  position: relative;
+}
+
+.sb-cal-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: var(--sb-z-dropdown);
+  width: min(310px, calc(100vw - 32px));
+  background: var(--sb-surface);
+  border: 1px solid var(--sb-border);
+  border-radius: var(--sb-radius-md);
+  box-shadow: var(--sb-shadow-popover);
+  padding: 14px;
+  display: none;
+  animation: sbPopIn var(--sb-dur-fast) var(--sb-ease);
+}
+
+.sb-cal-popover.is-open {
+  display: block;
+}
+
+.sb-cal__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-weight: 700;
+}
+
+.sb-cal__grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  text-align: center;
+}
+
+.sb-cal__wd {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--sb-text-muted);
+  padding: 4px 0;
+}
+
+.sb-cal__day {
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.sb-cal__day:hover:not(:disabled) {
+  background: var(--sb-primary-soft);
+  color: var(--sb-primary-dark);
+}
+
+.sb-cal__day.is-today {
+  border-color: var(--sb-primary);
+}
+
+.sb-cal__day.is-selected {
+  background: var(--sb-primary-dark);
+  color: #FFFFFF;
+  font-weight: 700;
+}
+
+.sb-cal__day:disabled {
+  color: var(--sb-text-muted);
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* Pilihan slot dan matriks ketersediaan */
+.sb-slot-legend {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+  color: var(--sb-text-secondary);
+  margin-bottom: 14px;
+}
+
+.sb-legend-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sb-legend-dot i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.sb-slot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+  gap: 10px;
+}
+
+.sb-slot-pill {
+  border: 1.5px solid var(--sb-border-strong);
+  background: var(--sb-surface);
+  border-radius: var(--sb-radius-sm);
+  padding: 11px 10px;
+  text-align: center;
+  cursor: pointer;
+  transition: all var(--sb-dur-fast) var(--sb-ease);
+}
+
+.sb-slot-pill__time {
+  display: block;
+  font-family: var(--sb-font-display);
+  font-weight: 700;
+  font-size: 0.94rem;
+}
+
+.sb-slot-pill__meta {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--sb-text-muted);
+  margin-top: 2px;
+}
+
+.sb-slot-pill--tersedia:hover {
+  border-color: var(--sb-primary);
+  background: var(--sb-primary-soft);
+  transform: translateY(-1px);
+}
+
+.sb-slot-pill.is-selected {
+  border-color: var(--sb-primary);
+  background: var(--sb-primary-soft);
+  box-shadow: 0 0 0 2px rgba(0, 137, 129, 0.25);
+  color: var(--sb-primary-dark);
+}
+
+.sb-slot-pill--ditahan {
+  background: var(--sb-warning-bg);
+  border-color: rgba(255, 164, 7, 0.45);
+  color: var(--sb-warning-text);
+  cursor: not-allowed;
+}
+
+.sb-slot-pill--terpesan {
+  background: var(--sb-surface-muted);
+  border-color: var(--sb-border);
+  color: var(--sb-text-muted);
+  cursor: not-allowed;
+}
+
+.sb-slot-pill--maintenance {
+  background: var(--sb-danger-bg);
+  border-color: rgba(154, 65, 52, 0.25);
+  color: var(--sb-danger-text);
+  cursor: not-allowed;
+}
+
+/* Kartu metode pembayaran dan rincian pesanan */
+.sb-checkout-items {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sb-checkout-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  background: var(--sb-surface-subtle);
+  border: 1px solid var(--sb-border);
+  border-radius: var(--sb-radius-sm);
+}
+
+.sb-checkout-item__meta {
+  min-width: 180px;
+  flex: 1;
+}
+
+.sb-checkout-item__tag {
+  font-size: 0.71rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--sb-primary-hover);
+}
+
+.sb-checkout-item__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sb-qty-stepper {
+  display: inline-flex;
+  align-items: center;
+  background: var(--sb-surface);
+  border: 1px solid var(--sb-border-strong);
+  border-radius: var(--sb-radius-sm);
+  overflow: hidden;
+}
+
+.sb-qty-stepper__btn {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  background: transparent;
+  color: var(--sb-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background var(--sb-dur-fast) var(--sb-ease), color var(--sb-dur-fast) var(--sb-ease);
+}
+
+.sb-qty-stepper__btn:hover:not(:disabled) {
+  background: var(--sb-primary-soft);
+  color: var(--sb-primary-dark);
+}
+
+.sb-qty-stepper__btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.sb-qty-stepper__val {
+  min-width: 28px;
+  text-align: center;
+  font-weight: 700;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+  border-left: 1px solid var(--sb-border);
+  border-right: 1px solid var(--sb-border);
+  padding: 4px 6px;
+}
+
+.sb-pay-option {
+  border: 1.5px solid var(--sb-border);
+  border-radius: var(--sb-radius-md);
+  background: var(--sb-surface);
+  transition: border-color var(--sb-dur-fast) var(--sb-ease), background var(--sb-dur-fast) var(--sb-ease), box-shadow var(--sb-dur-fast) var(--sb-ease);
+  overflow: hidden;
+}
+
+.sb-pay-option:hover {
+  border-color: var(--sb-primary);
+}
+
+.sb-pay-option.is-selected {
+  border-color: var(--sb-primary);
+  background: var(--sb-primary-soft);
+  box-shadow: 0 0 0 3px rgba(0, 137, 129, 0.08);
+}
+
+.sb-pay-option__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 15px 16px;
+  cursor: pointer;
+  margin: 0;
+}
+
+.sb-pay-option__info {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+}
+
+.sb-pay-option__icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  background: var(--sb-surface);
+  border: 1px solid var(--sb-border);
+  color: var(--sb-primary-dark);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sb-pay-option__icon--cash {
+  background: var(--sb-accent-soft);
+  border-color: rgba(255, 164, 7, 0.35);
+  color: var(--sb-accent-text);
+}
+
+.sb-pay-option__sub {
+  padding: 12px 16px 16px;
+  background: var(--sb-surface);
+  border-top: 1px solid rgba(0, 137, 129, 0.16);
+}
+
+.sb-pay-option__sub[hidden] {
+  display: none;
+}
+
+.sb-pay-sublabel {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--sb-text-secondary);
+  margin-bottom: 8px;
+  cursor: default;
+  user-select: none;
+  pointer-events: none;
+}
+
+.sb-choice-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 15px 16px;
+  border: 1.5px solid var(--sb-border);
+  border-radius: var(--sb-radius-md);
+  background: var(--sb-surface);
+  cursor: pointer;
+  transition: border-color var(--sb-dur-fast) var(--sb-ease), background var(--sb-dur-fast) var(--sb-ease);
+}
+
+.sb-choice-card:hover {
+  border-color: var(--sb-primary);
+}
+
+.sb-choice-card.is-selected {
+  border-color: var(--sb-primary);
+  background: var(--sb-primary-soft);
+}
+
+/* Bintang dan penilaian */
+.sb-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--sb-accent);
+}
+
+.sb-star-picker {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.sb-star-btn {
+  border: 1px solid var(--sb-border);
+  background: var(--sb-surface);
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--sb-border-strong);
+  transition: transform var(--sb-dur-fast) var(--sb-ease), color var(--sb-dur-fast) var(--sb-ease), border-color var(--sb-dur-fast) var(--sb-ease);
+}
+
+.sb-star-btn.is-active {
+  color: var(--sb-accent);
+  border-color: var(--sb-accent);
+  background: var(--sb-warning-bg);
+}
+
+/* Indikator dan grafik dasbor Admin */
+.sb-kpi {
+  background: var(--sb-surface);
+  border: 1px solid var(--sb-border);
+  border-radius: var(--sb-radius-md);
+  padding: 18px 20px;
+  box-shadow: var(--sb-shadow-sm);
+}
+
+.sb-kpi__label {
+  font-size: 0.82rem;
+  color: var(--sb-text-secondary);
+  font-weight: 500;
+}
+
+.sb-kpi__value {
+  font-family: var(--sb-font-display);
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: var(--sb-ink);
+  margin: 6px 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sb-kpi__meta {
+  font-size: 0.78rem;
+  color: var(--sb-primary-hover);
+  font-weight: 600;
+}
+
+.sb-chart-wrap {
+  position: relative;
+  min-height: 230px;
+}
+
+/* Tata letak halaman autentikasi */
+.sb-auth-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 20px;
+  background:
+    radial-gradient(circle at 50% 0%, rgba(0, 137, 129, 0.07), transparent 58%),
+    var(--sb-bg);
+}
+
+.sb-auth-shell {
+  width: 100%;
+  max-width: 1000px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sb-auth-wrap {
+  width: 100%;
+  max-width: 1000px;
+  margin: 0;
+  display: grid;
+  grid-template-columns: 0.92fr 1.08fr;
+  background: var(--sb-surface);
+  border: 1px solid var(--sb-border);
+  border-radius: var(--sb-radius-lg);
+  overflow: hidden;
+  box-shadow: var(--sb-shadow-card);
+}
+
+.sb-auth-side {
+  background: linear-gradient(155deg, var(--sb-primary-dark), #075652);
+  color: #FFFFFF;
+  padding: 38px 34px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.sb-auth-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: #FFFFFF;
+  text-decoration: none;
+  margin-bottom: 24px;
+  transition: opacity var(--sb-dur-fast) var(--sb-ease);
+}
+
+.sb-auth-brand:hover {
+  color: #FFFFFF;
+  opacity: 0.9;
+}
+
+.sb-auth-form {
+  padding: 36px 34px;
+}
+
+.sb-auth-form .sb-grid-2 {
+  gap: 14px;
+}
+
+.sb-auth-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--sb-text-muted);
+  text-decoration: none;
+  transition: color var(--sb-dur-fast) var(--sb-ease);
+}
+
+.sb-auth-back:hover {
+  color: var(--sb-primary-dark);
+}
+
+/* Halaman tentang aplikasi */
+.sb-about-wrap {
+  max-width: 960px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.sb-about-hero {
+  background: linear-gradient(135deg, var(--sb-primary-dark) 0%, #075652 100%);
+  color: #FFFFFF;
+  border-radius: var(--sb-radius-lg);
+  padding: 32px 34px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(240px, 0.85fr);
+  gap: 24px;
+  align-items: center;
+  box-shadow: var(--sb-shadow-card);
+}
+
+.sb-about-hero__brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.sb-about-hero__logo {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  background: #FFFFFF;
+  padding: 6px;
+  border-radius: 12px;
+  flex-shrink: 0;
+}
+
+.sb-about-hero__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--sb-primary-aqua);
+  margin-bottom: 4px;
+}
+
+.sb-about-hero__meta {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: var(--sb-radius-md);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 0.85rem;
+}
+
+.sb-about-meta-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sb-about-meta-row__label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: rgba(255, 255, 255, 0.68);
+  font-weight: 600;
+}
+
+.sb-about-meta-row__val {
+  font-weight: 700;
+  color: #FFFFFF;
+}
+
+.sb-about-pillars {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.sb-about-pillar {
+  background: var(--sb-surface-subtle);
+  border: 1px solid var(--sb-border);
+  border-radius: var(--sb-radius-sm);
+  padding: 16px;
+}
+
+.sb-about-pillar__icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--sb-primary-soft);
+  color: var(--sb-primary-dark);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+
+.sb-member-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.sb-member-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  background: var(--sb-surface-subtle);
+  border: 1px solid var(--sb-border);
+  border-radius: var(--sb-radius-md);
+  transition: border-color var(--sb-dur-fast) var(--sb-ease), transform var(--sb-dur-fast) var(--sb-ease), box-shadow var(--sb-dur-fast) var(--sb-ease);
+}
+
+.sb-member-card:hover {
+  border-color: var(--sb-primary);
+  transform: translateY(-1px);
+  box-shadow: var(--sb-shadow-sm);
+}
+
+.sb-member-card__avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--sb-primary-soft);
+  color: var(--sb-primary-dark);
+  font-family: var(--sb-font-display);
+  font-weight: 800;
+  font-size: 0.94rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sb-member-card__info {
+  min-width: 0;
+  flex: 1;
+}
+
+.sb-member-card__name {
+  font-weight: 700;
+  font-size: 0.96rem;
+  color: var(--sb-ink);
+  line-height: 1.3;
+}
+
+.sb-member-card__nim {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--sb-primary-hover);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Penyesuaian tampilan berdasarkan ukuran layar */
+@media (max-width: 960px) {
+  .sb-hero {
+    grid-template-columns: 1fr;
+    padding: 28px 22px;
+  }
+  .sb-search-bar {
+    grid-template-columns: 1fr 1fr;
+    margin-top: 14px;
+  }
+  .sb-auth-wrap {
+    grid-template-columns: 1fr;
+  }
+  .sb-about-hero {
+    grid-template-columns: 1fr;
+    padding: 26px 22px;
+  }
+  .sb-about-pillars {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .sb-search-bar {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 16px;
+  }
+  .sb-search-item {
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--sb-border);
+  }
+  .sb-search-item:last-of-type {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+  .sb-date-strip {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .sb-auth-page {
+    padding: 16px 14px;
+    justify-content: flex-start;
+  }
+  .sb-auth-wrap {
+    border-radius: var(--sb-radius-md);
+  }
+  .sb-auth-side, .sb-auth-form {
+    padding: 24px 20px;
+  }
+  .sb-about-hero {
+    padding: 22px 18px;
+  }
+  .sb-member-grid {
+    grid-template-columns: 1fr;
+  }
+}
