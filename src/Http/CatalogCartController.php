@@ -199,6 +199,32 @@ final class CatalogCartController extends BaseController
         if (isset($_GET['reservation_id']) && ctype_digit((string) $_GET['reservation_id'])) {
             $reqRes = $this->reservations->findDetailedById((int) $_GET['reservation_id']);
             if ($reqRes && (int) $reqRes['user_id'] === $user->getId() && $reqRes['status'] === 'Menunggu Pembayaran') {
+                if ($reqRes['transaction_status'] === 'Pending') {
+                    $id = (int) $reqRes['transaction_id'];
+                    if (($_GET['edit'] ?? '') !== '1') {
+                        View::redirect('/pembayaran?id=' . $id);
+                        return;
+                    }
+                    $detail = $this->transaksi->getTransactionDetail($id);
+                    if (($this->cart->getProducts() || $this->cart->getRackets()) && $this->cart->getReservationId() !== (int) $reqRes['id']) {
+                        $this->session->flash('error', 'Selesaikan atau kosongkan keranjang lain sebelum mengubah tagihan.');
+                        View::redirect('/keranjang');
+                        return;
+                    }
+                    try {
+                        $this->cart->clear();
+                        foreach ($detail['items'] as $item) {
+                            $this->cart->setProductQty((int) $item['product_id'], (int) $item['qty']);
+                        }
+                        foreach ($detail['rentals'] as $item) {
+                            $this->cart->setRacketQty((int) $item['racket_id'], (int) $item['qty']);
+                        }
+                    } catch (\Throwable $e) {
+                        $this->cart->clear();
+                        $this->session->flash('error', 'Stok berubah. Pilih kembali item tambahan.');
+                    }
+                    $_SESSION['edit_pending'] = $id;
+                }
                 $this->cart->attachReservation((int) $reqRes['id']);
             }
         }
@@ -211,7 +237,15 @@ final class CatalogCartController extends BaseController
         }
 
         $summary = $this->cart->buildSummary($activeRes);
+        $pending = ($activeRes['transaction_status'] ?? '') === 'Pending' ? (int) $activeRes['transaction_id'] : null;
+        if ($pending && ($_SESSION['edit_pending'] ?? null) !== $pending) {
+            View::redirect('/pembayaran?id=' . $pending);
+            return;
+        }
+        $key = bin2hex(random_bytes(16));
+        $_SESSION['checkout_quote'] = [$key, $user->getId(), $activeResId, $this->cart->getProducts(), $this->cart->getRackets(), $pending, $summary['grand_total']];
         $this->view->render('public/checkout', array_merge(
+            ['checkoutKey' => $key],
             $this->sharedPublicData('Checkout | ShuttleBook', 'keranjang', $this->cart->getTotalBadgeCount()),
             [
                 'summary' => $summary,
@@ -233,16 +267,25 @@ final class CatalogCartController extends BaseController
 
         $payChannel = (string) ($post['channel'] ?? 'digital');
         $digitalMetode = (string) ($post['metode_digital'] ?? 'QRIS');
-        $checkoutKey = bin2hex(random_bytes(16));
-
+        $checkoutKey = (string) ($post['checkout_key'] ?? '');
+        $quote = $_SESSION['checkout_quote'] ?? [];
+        if ($checkoutKey !== '' && ($_SESSION['last_checkout'][0] ?? null) === $checkoutKey && $_SESSION['last_checkout'][1] === $user->getId()) {
+            View::redirect('/pembayaran?id=' . $_SESSION['last_checkout'][2]);
+            return;
+        }
         try {
+            if (array_slice($quote, 0, 5) !== [$checkoutKey, $user->getId(), $this->cart->getReservationId(), $this->cart->getProducts(), $this->cart->getRackets()]) {
+                throw new \RuntimeException('Keranjang berubah. Periksa kembali rincian checkout.');
+            }
             $txn = $this->transaksi->checkout(
                 $user->getId(),
                 $this->cart->getReservationId(),
                 $this->cart->getProducts(),
                 $this->cart->getRackets(),
-                $checkoutKey
+                $checkoutKey, $quote[5], (string) $quote[6]
             );
+            $_SESSION['last_checkout'] = [$checkoutKey, $user->getId(), (int) $txn['id']];
+            unset($_SESSION['checkout_quote'], $_SESSION['edit_pending']);
             $this->cart->clear();
 
             if ($payChannel === 'digital') {

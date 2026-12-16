@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace ShuttleBook\Http;
 
-use ShuttleBook\Application\{AuthService, BookingService, CartService, ExpiryService, RatingService};
+use ShuttleBook\Application\{AuthService, BookingService, CartService, ExpiryService, RatingService, TransaksiService};
 use ShuttleBook\Domain\Role;
 use ShuttleBook\Infrastructure\{CsrfToken, SessionManager};
 use ShuttleBook\Repository\{CourtScheduleRepository, ReservationRepository, TransactionRepository};
@@ -42,9 +42,16 @@ final class BookingController extends BaseController
 
         try {
             $this->bookingService->validateSelection($tanggal, $courtId, $scheduleId);
-            $created = $this->bookingService->buatReservasi($user->getId(), (int) $scheduleId);
+            $extra = $post['extra_slots'] ?? [];
+            if (!is_array($extra)) throw new \InvalidArgumentException('Pilihan slot tidak valid.');
+            foreach ($extra as $id) {
+                if (!is_string($id) || !ctype_digit($id) || (int) $id < 1) {
+                    throw new \InvalidArgumentException('Pilihan slot tidak valid.');
+                }
+            }
+            $created = $this->bookingService->buatReservasi($user->getId(), (int) $scheduleId, array_map('intval', $extra), $tanggal, $courtId);
             $this->cart->attachReservation((int) $created['id']);
-            $this->session->flash('success', "Slot {$created['court_name']} berhasil ditahan (Kode: {$created['kode_booking']}). Silakan periksa keranjang & selesaikan pembayaran.");
+            $this->session->flash('success', "Pilihan jadwal berhasil ditahan (Kode: {$created['kode_booking']}). Silakan periksa keranjang & selesaikan pembayaran.");
             View::redirect('/checkout');
         } catch (\Throwable $e) {
             $this->session->flash('error', $e->getMessage());
@@ -88,7 +95,7 @@ final class BookingController extends BaseController
         ));
     }
 
-    public function detail(): void
+    public function detail(TransaksiService $transaksi): void
     {
         $user = $this->requireAuth();
         if (!$user) {
@@ -105,12 +112,17 @@ final class BookingController extends BaseController
             return;
         }
 
+        // Gunakan rincian yang sama dengan invoice setelah hak akses reservasi diperiksa.
+        $purchase = !empty($res['transaction_id'])
+            ? $transaksi->getTransactionDetail((int) $res['transaction_id'])
+            : null;
         $histories = $this->reservations->listHistories($id);
         $targetDate = trim((string) ($_GET['tanggal_baru'] ?? date('Y-m-d')));
         if ($targetDate < date('Y-m-d')) {
             $targetDate = date('Y-m-d');
         }
         $courtsList = $this->courts->listCourts(true);
+        if (!empty($res['slots'])) $targetDate = $res['tanggal'];
         $availableReplacements = array_values(array_filter(
             $this->courts->listSchedulesByDate($targetDate, null, true),
             static fn (array $s): bool => $s['status_slot'] === 'Tersedia' && (int) $s['id'] !== (int) $res['schedule_id']
@@ -121,6 +133,7 @@ final class BookingController extends BaseController
             [
                 'res' => $res,
                 'histories' => $histories,
+                'purchase' => $purchase,
                 'adjustments' => $this->reservations->listAdjustments($id),
                 'targetDate' => $targetDate,
                 'courts' => $courtsList,
@@ -143,7 +156,7 @@ final class BookingController extends BaseController
         $alasan = trim((string) ($post['alasan'] ?? ''));
 
         try {
-            $out = $this->bookingService->reschedule($resId, $newSchedId, $user->getId(), $user->getRole() === Role::ADMIN, $alasan, trim((string) ($post['selisih_simulasi'] ?? '')));
+            $out = $this->bookingService->reschedule($resId, $newSchedId, $user->getId(), $user->getRole() === Role::ADMIN, $alasan, trim((string) ($post['selisih_simulasi'] ?? '')), (int) ($post['source_schedule_id'] ?? 0));
             $this->session->flash('success', "Jadwal reservasi berhasil diubah ke {$out['new_slot']}.");
         } catch (\Throwable $e) {
             $this->session->flash('error', $e->getMessage());

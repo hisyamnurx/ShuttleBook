@@ -164,6 +164,7 @@ $isBatal = $txn['status'] === 'Batal';
   <aside class="sb-card">
     <h2 style="font-size:1.15rem;margin-bottom:12px">Rincian Transaksi</h2>
     <?php if ($res && $txn['status'] === 'Pending'): ?>
+      <a class="sb-btn sb-btn--outline" href="/checkout?reservation_id=<?= (int) $res['id'] ?>&amp;edit=1">Ubah rincian pesanan</a>
       <div class="sb-alert sb-alert--warning" style="margin-bottom:12px;font-size:0.85rem;font-weight:600">
         Batas bayar: <span data-countdown="<?= e(date('c', strtotime((string) $res['expires_at']))) ?>"><?= e($res['expires_at']) ?></span>
       </div>
@@ -171,10 +172,12 @@ $isBatal = $txn['status'] === 'Batal';
 
     <dl style="display:flex;flex-direction:column;gap:8px;margin:0 0 14px;padding-bottom:14px;border-bottom:1px solid var(--sb-border);font-size:0.9rem">
       <?php if ($res): ?>
-        <div style="display:flex;justify-content:space-between;gap:8px">
-          <dt style="color:var(--sb-text-secondary)"><?= e($res['court_name']) ?> (<?= e(substr((string) $res['jam_mulai'], 0, 5)) ?>-<?= e(substr((string) $res['jam_selesai'], 0, 5)) ?>)</dt>
-          <dd style="margin:0;font-weight:600"><?= e(rupiah((string) $res['total_lapangan'])) ?></dd>
-        </div>
+        <?php foreach (($res['slots'] ?? []) ?: [$res] as $part): ?>
+            <div style="display:flex;justify-content:space-between;gap:8px">
+              <dt style="color:var(--sb-text-secondary)"><?= e($part['court_name']) ?> (<?= e(substr((string) $part['jam_mulai'], 0, 5)) ?>-<?= e(substr((string) $part['jam_selesai'], 0, 5)) ?>)</dt>
+              <dd style="margin:0;font-weight:600"><?= e(rupiah((string) $part['total_lapangan'])) ?></dd>
+            </div>
+        <?php endforeach; ?>
       <?php endif; ?>
       <?php foreach ($rentals as $rn): ?>
         <div style="display:flex;justify-content:space-between;gap:8px">

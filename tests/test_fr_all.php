@@ -68,6 +68,16 @@ function frAssert(bool $cond, string $id, string $msg = ''): void
 $tag = date('His') . random_int(100, 999);
 $adminId = 1; // admin_sb
 
+// Batas waktu sesi gabungan dalam WIB, termasuk jeda antarjam.
+$contoh = ['slots' => [
+    ['tanggal' => '2026-12-16', 'jam_selesai' => '10:00:00'],
+    ['tanggal' => '2026-12-16', 'jam_selesai' => '14:00:00'],
+]];
+$akhir = strtotime('2026-12-16 14:00:00 Asia/Jakarta');
+foreach ([-7200, -1, 0, 1] as $selisih) {
+    frAssert(ReservationRepository::hasEnded($contoh, $akhir + $selisih) === ($selisih >= 0), 'A04-' . $selisih);
+}
+
 // FR-01. Pendaftaran akun
 $regBad = $auth->register([
     'nama_lengkap' => 'Uji Pendek',
@@ -305,6 +315,14 @@ foreach ($ownRes as $or) {
 frAssert($allMine && count($ownRes) >= 1, 'FR-15', 'Riwayat hanya memuat data milik pengguna yang masuk');
 
 // FR-18 dan FR-16. Perubahan status oleh Admin dan penilaian oleh Penyewa
+try {
+    $adminService->transitionReservationStatus($resId, 'Selesai', $adminId);
+    throw new RuntimeException('Sesi mendatang tidak boleh diselesaikan.');
+} catch (InvalidArgumentException $e) {
+    if (!str_contains($e->getMessage(), 'sesi')) throw $e;
+}
+// Simulasikan sesi yang telah berakhir pada data uji.
+$pdo->prepare("UPDATE schedules SET tanggal=CURDATE()-INTERVAL 30 DAY WHERE id=(SELECT schedule_id FROM reservations WHERE id=?)")->execute([$resId]);
 $adminService->transitionReservationStatus($resId, 'Selesai', $adminId, 'Pertandingan selesai');
 $rId = $ratingService->submitRating($resId, $userId, 5, 'Penerangan lapangan sangat baik');
 frAssert($rId > 0, 'FR-18/FR-16a', 'Admin menyelesaikan reservasi dan pemilik memberi lima bintang');

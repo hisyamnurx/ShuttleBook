@@ -159,7 +159,7 @@ try {
 
         case '/reservasi/detail':
             if ($method !== 'GET') { $rejectMethod('GET'); break; }
-            $bookingCtrl->detail();
+            $bookingCtrl->detail($trxService);
             break;
 
         case '/reservasi/reschedule':

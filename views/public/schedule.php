@@ -8,7 +8,7 @@
 <div class="sb-page-head">
   <div>
     <h1>Jadwal lapangan</h1>
-    <p class="sb-page-head__sub">Pilih satu slot yang tersedia untuk memulai reservasi.</p>
+    <p class="sb-page-head__sub">Pilih beberapa jam atau lapangan pada tanggal yang sama. Klik lagi slot hijau untuk membatalkan pilihan.</p>
   </div>
   <div class="sb-stepper" aria-label="Langkah pemesanan">
     <span class="sb-step is-active"><span class="sb-step__num">1</span> Pilih jadwal</span>
@@ -131,7 +131,7 @@
                     $selectable = ($st === 'Tersedia') && !$isPastSlot;
                     $durMin = max(30, (int) round((strtotime($sl['jam_selesai']) - strtotime($sl['jam_mulai'])) / 60));
                     $durHours = $durMin / 60;
-                    $price = (int) round(((float) $sl['harga_per_jam']) * $durHours);
+                    $price = \ShuttleBook\Infrastructure\DecimalMath::computeSlotPrice((string) $sl['harga_per_jam'], $sl['jam_mulai'], $sl['jam_selesai']);
                     $cls = match ($st) {
                         'Tersedia' => $isPastSlot ? 'sb-slot-pill--terpesan' : 'sb-slot-pill--tersedia',
                         'Ditahan' => 'sb-slot-pill--ditahan',
@@ -146,6 +146,8 @@
                     <?= $selectable ? '' : 'disabled' ?>
                     data-slot-select
                     data-slot-id="<?= (int) $sl['id'] ?>"
+                    data-court-id="<?= (int) $sl['court_id'] ?>" aria-pressed="false"
+                    data-minutes="<?= (int) ((strtotime($sl['jam_selesai']) - strtotime($sl['jam_mulai'])) / 60) ?>"
                     data-court-name="<?= e($sl['court_name']) ?>"
                     data-date-label="<?= e(format_tanggal_id((string) $sl['tanggal'], true)) ?>"
                     data-time-label="<?= e(format_jam_slot((string) $sl['jam_mulai'], (string) $sl['jam_selesai'])) ?>"
@@ -194,7 +196,7 @@
                         $cPast = $cell['tanggal'] < $today || ($cell['tanggal'] === $today && $cEnd !== false && $cEnd <= time());
                         $cSel = $cst === 'Tersedia' && !$cPast;
                         $cDur = max(0.5, (strtotime($cell['jam_selesai']) - strtotime($cell['jam_mulai'])) / 3600);
-                        $cPrice = (int) round((float) $cell['harga_per_jam'] * $cDur);
+                        $cPrice = \ShuttleBook\Infrastructure\DecimalMath::computeSlotPrice((string) $cell['harga_per_jam'], $cell['jam_mulai'], $cell['jam_selesai']);
                       ?>
                       <button
                         type="button"
@@ -203,7 +205,9 @@
                         <?= $cSel ? '' : 'disabled' ?>
                         data-slot-select
                         data-slot-id="<?= (int) $cell['id'] ?>"
-                        data-court-name="<?= e($cell['court_name']) ?>"
+                        data-court-id="<?= (int) $cell['court_id'] ?>" aria-pressed="false"
+                    data-minutes="<?= (int) ((strtotime($cell['jam_selesai']) - strtotime($cell['jam_mulai'])) / 60) ?>"
+                    data-court-name="<?= e($cell['court_name']) ?>"
                         data-date-label="<?= e(format_tanggal_id((string) $cell['tanggal'], true)) ?>"
                         data-time-label="<?= e(format_jam_slot((string) $cell['jam_mulai'], (string) $cell['jam_selesai'])) ?>"
                         data-duration-label="<?= e(rtrim(rtrim(number_format($cDur, 1, ',', ''), '0'), ',') . ' jam') ?>"
@@ -234,7 +238,7 @@
     <dl style="display:flex;flex-direction:column;gap:10px;margin:0 0 16px;padding-bottom:14px;border-bottom:1px solid var(--sb-border);font-size:0.9rem">
       <div style="display:flex;justify-content:space-between;gap:10px">
         <dt style="color:var(--sb-text-secondary)">Lapangan</dt>
-        <dd id="summaryCourt" style="margin:0;font-weight:700"><?= e($selectedCourt['nama'] ?? '-') ?></dd>
+        <dd id="summaryCourt" style="text-align:right;margin:0;font-weight:700"><?= e($selectedCourt['nama'] ?? '-') ?></dd>
       </div>
       <div style="display:flex;justify-content:space-between;gap:10px">
         <dt style="color:var(--sb-text-secondary)">Tanggal</dt>
@@ -242,14 +246,30 @@
       </div>
       <div style="display:flex;justify-content:space-between;gap:10px">
         <dt style="color:var(--sb-text-secondary)">Waktu</dt>
-        <dd id="summaryTime" style="margin:0;font-weight:700">Belum dipilih</dd>
+        <dd id="summaryTime" style="text-align:right;margin:0;font-weight:700">Belum dipilih</dd>
       </div>
       <div style="display:flex;justify-content:space-between;gap:10px">
-        <dt style="color:var(--sb-text-secondary)">Durasi</dt>
+        <dt style="color:var(--sb-text-secondary)">Total durasi</dt>
         <dd id="summaryDuration" style="margin:0;font-weight:700">-</dd>
       </div>
     </dl>
 
+    <style>
+      .sb-slot-pill--tersedia:not(.is-selected):hover { background:white; border-color:var(--sb-border-strong); }
+      .sb-slot-pill.is-selected { position:relative; }
+      .sb-slot-pill.is-selected::after {
+        content:""; position:absolute; top:9px; right:12px; width:6px; height:11px;
+        border:solid var(--sb-primary); border-width:0 2px 2px 0; transform:rotate(45deg);
+      }
+      aside:has(#pickedSlots .sb-picked:nth-child(2)) .sb-court-art { display:none; }
+      [data-view-panel="matrix"] [data-slot-select]:enabled:not(.is-selected):hover { background:white; color:var(--sb-primary-dark); }
+      [data-view-panel="matrix"] [data-slot-select].is-selected { background:var(--sb-primary-dark); color:white; border-color:var(--sb-primary-dark); }
+      .sb-picked { display:flex; gap:8px; align-items:center; border-bottom:1px solid var(--sb-border); padding:9px 0; font-size:.84rem; }
+      .sb-picked button { padding:3px; min-width:30px; min-height:30px; border:0; border-radius:50%; cursor:pointer; background:var(--sb-primary-soft); color:var(--sb-primary-dark); font-size:1.15rem; }
+      #pickedSlots { max-height:240px; overflow-y:auto; margin-bottom:14px; }
+      #pickedSlots:empty { display:none; }
+    </style>
+    <div id="pickedSlots" aria-live="polite"></div>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
       <span style="font-weight:600;color:var(--sb-text-secondary)">Total sementara</span>
       <strong id="summaryPrice" style="font-family:var(--sb-font-display);font-size:1.35rem">Rp0</strong>

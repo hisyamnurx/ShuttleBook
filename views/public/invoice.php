@@ -56,12 +56,14 @@ $rentals = $detail['rentals'] ?? [];
       </thead>
       <tbody>
         <?php if ($res): ?>
-          <tr>
-            <td><strong><?= e($res['court_name']) ?></strong><br><small style="color:var(--sb-text-muted)"><?= e(format_tanggal_id((string) $res['tanggal'], true)) ?> · <?= e(format_jam_slot((string) $res['jam_mulai'], (string) $res['jam_selesai'])) ?> (<?= e($res['kode_booking']) ?>)</small></td>
-            <td style="text-align:center">1 slot</td>
-            <td class="num"><?= e(rupiah((string) $res['total_lapangan'])) ?></td>
-            <td class="num"><strong><?= e(rupiah((string) $res['total_lapangan'])) ?></strong></td>
-          </tr>
+          <?php foreach (($res['slots'] ?? []) ?: [$res] as $part): ?>
+              <tr>
+                <td><strong><?= e($part['court_name']) ?></strong><br><small style="color:var(--sb-text-muted)"><?= e(format_tanggal_id((string) $part['tanggal'], true)) ?> · <?= e(format_jam_slot((string) $part['jam_mulai'], (string) $part['jam_selesai'])) ?> (<?= e($res['kode_booking']) ?>)</small></td>
+                <td style="text-align:center">1 slot</td>
+                <td class="num"><?= e(rupiah((string) $part['total_lapangan'])) ?></td>
+                <td class="num"><strong><?= e(rupiah((string) $part['total_lapangan'])) ?></strong></td>
+              </tr>
+          <?php endforeach; ?>
         <?php endif; ?>
         <?php foreach ($rentals as $rn): ?>
           <tr>

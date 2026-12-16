@@ -282,6 +282,7 @@ final class TransactionRepository
     {
         $sql = 'SELECT t.*, u.nama_lengkap AS user_name, u.username,
                        r.kode_booking, r.status AS reservation_status,
+                       (SELECT COUNT(*) FROM reservation_slots rs WHERE rs.reservation_id=r.id) AS slot_count,
                        s.tanggal AS booking_date, s.jam_mulai, s.jam_selesai, c.nama AS court_name,
                        p.metode AS payment_metode, p.status AS payment_status, p.paid_at,
                        inv.nomor_invoice

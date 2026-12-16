@@ -37,10 +37,7 @@ final class ExpiryService
                 $userId = (int) $res['user_id'];
 
                 $this->reservations->updateStatus($resId, 'Kedaluwarsa');
-                $slot = $this->schedules->findScheduleWithCourt($schedId, true);
-                if ($slot && $slot['status_slot'] === 'Ditahan') {
-                    $this->schedules->updateStatusSlot($schedId, 'Tersedia');
-                }
+                $this->reservations->changeSlotStatus($res, 'Ditahan', 'Tersedia');
                 $this->reservations->addHistory(
                     $resId,
                     'Menunggu Pembayaran',
@@ -70,6 +67,15 @@ final class ExpiryService
         } catch (\Throwable $e) {
             if ($ownTxn && $this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
+            }
+            if ($e instanceof \PDOException && in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) {
+                throw new \RuntimeException('Pesanan sedang diproses. Periksa status terbaru sebelum mencoba lagi.', 0, $e);
+            }
+            if ($e instanceof \PDOException && in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) {
+                throw new \RuntimeException('Pesanan sedang diproses. Periksa status terbaru sebelum mencoba lagi.', 0, $e);
+            }
+            if ($e instanceof \PDOException && in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) {
+                throw new \RuntimeException('Pesanan sedang diproses. Periksa status terbaru sebelum mencoba lagi.', 0, $e);
             }
             throw $e;
         }

@@ -12,6 +12,13 @@ final class View
 {
     private string $viewsDir;
 
+    public static function slotTimes(array $row): string
+    {
+        if (empty($row['slots'])) return format_jam_slot($row['jam_mulai'], $row['jam_selesai']);
+        return implode(' · ', array_map(static fn(array $s): string =>
+            $s['court_name'] . ' ' . format_jam_slot($s['jam_mulai'], $s['jam_selesai']), $row['slots']));
+    }
+
     public function __construct(?string $viewsDir = null)
     {
         $this->viewsDir = $viewsDir ?? (dirname(__DIR__, 2) . '/views');

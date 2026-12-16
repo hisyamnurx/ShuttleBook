@@ -43,7 +43,7 @@ final class BookingService
             throw new InvalidArgumentException('Pilih lapangan terlebih dahulu sebelum melanjutkan booking.');
         }
         if ($scheduleId === null || $scheduleId <= 0) {
-            throw new InvalidArgumentException('Pilih salah satu slot jadwal yang tersedia sebelum booking.');
+            throw new InvalidArgumentException('Pilih minimal satu slot jadwal yang tersedia sebelum booking.');
         }
     }
 
@@ -52,46 +52,59 @@ final class BookingService
      *
      * @return array<string, mixed>
      */
-    public function buatReservasi(int $userId, int $scheduleId): array
+    public function buatReservasi(int $userId, int $scheduleId, array $extra = [], ?string $date = null, ?int $court = null): array
     {
         if ($scheduleId <= 0) {
-            throw new InvalidArgumentException('Pilih salah satu slot jadwal yang tersedia sebelum booking.');
+            throw new InvalidArgumentException('Pilih minimal satu slot jadwal yang tersedia sebelum booking.');
         }
 
         $holdMinutes = max(5, Config::getInt('HOLD_MINUTES', 15));
         $audit = new AuditLogger($this->pdo);
 
+        $this->expiryService->releaseExpiredHolds();
         $this->pdo->beginTransaction();
         try {
-            // Lepaskan penahanan yang kedaluwarsa pada slot ini dalam transaksi yang sama.
-            $this->expiryService->releaseExpiredHolds($scheduleId);
-
-            // Kunci baris jadwal tujuan.
-            $slot = $this->schedules->findScheduleWithCourt($scheduleId, true);
-            if (!$slot) {
-                throw new RuntimeException('Slot jadwal tidak ditemukan pada sistem.');
+            $ids = array_merge([$scheduleId], $extra);
+            if (count($ids) !== count(array_unique($ids))) {
+                throw new InvalidArgumentException('Slot yang sama tidak boleh dipilih dua kali.');
             }
-            if ($slot['court_status'] !== 'Aktif') {
-                throw new RuntimeException('Lapangan sedang tidak aktif untuk pemesanan.');
+            // Kunci semua pilihan menurut ID agar transaksi lain tidak mengambil sebagian slot.
+            sort($ids, SORT_NUMERIC);
+            $this->schedules->lockCourts($ids);
+            $parts = [];
+            $totalLapangan = '0.00';
+            foreach ($ids as $id) {
+                $s = $this->schedules->findScheduleWithCourt($id, true);
+                if (!$s) {
+                    throw new RuntimeException('Slot jadwal tidak ditemukan pada sistem.');
+                }
+                if ($s['court_status'] !== 'Aktif') {
+                    throw new RuntimeException('Lapangan sedang tidak aktif untuk pemesanan.');
+                }
+                if (($date && $s['tanggal'] !== $date)
+                    || ($id === $scheduleId && $court && (int) $s['court_id'] !== $court)) {
+                    throw new InvalidArgumentException('Lapangan atau tanggal tidak cocok. Muat ulang jadwal.');
+                }
+                $date = $s['tanggal'];
+                if (strtotime($date . ' ' . $s['jam_selesai']) <= time()) {
+                    throw new InvalidArgumentException('Slot pada tanggal atau jam yang sudah lewat tidak dapat dipesan.');
+                }
+                if ($s['status_slot'] === 'Maintenance') {
+                    throw new RuntimeException('Slot sedang dalam status Maintenance. Silakan pilih slot lain.');
+                }
+                if ($s['status_slot'] !== 'Tersedia' || $this->reservations->hasActiveForSchedule($id)) {
+                    throw new RuntimeException('Slot sudah dipesan atau tidak tersedia. Silakan pilih ulang.');
+                }
+                $this->schedules->assertFreeInterval($s);
+                $this->schedules->updateStatusSlot($id, 'Ditahan');
+                $s['schedule_id'] = $id;
+                $s['total_lapangan'] = DecimalMath::computeSlotPrice($s['harga_per_jam'], $s['jam_mulai'], $s['jam_selesai']);
+                $totalLapangan = DecimalMath::add($totalLapangan, $s['total_lapangan']);
+                $parts[] = $s;
             }
-
-            $slotEndTs = strtotime($slot['tanggal'] . ' ' . $slot['jam_selesai']);
-            if ($slot['tanggal'] < date('Y-m-d') || ($slot['tanggal'] === date('Y-m-d') && $slotEndTs !== false && $slotEndTs <= time())) {
-                throw new InvalidArgumentException('Slot pada tanggal atau jam yang sudah lewat tidak dapat dipesan.');
-            }
-
-            if ($slot['status_slot'] === 'Maintenance') {
-                throw new RuntimeException('Slot sedang dalam status Maintenance. Silakan pilih slot lain.');
-            }
-            if ($slot['status_slot'] !== 'Tersedia' || $this->reservations->hasActiveForSchedule($scheduleId)) {
-                throw new RuntimeException('Slot sudah dipesan');
-            }
-
-            $totalLapangan = DecimalMath::computeSlotPrice(
-                (string) $slot['harga_per_jam'],
-                (string) $slot['jam_mulai'],
-                (string) $slot['jam_selesai']
-            );
+            usort($parts, static fn($a,$b) => [$a['jam_mulai'],$a['id']] <=> [$b['jam_mulai'],$b['id']]);
+            $slot = $parts[0];
+            $scheduleId = $slot['schedule_id'];
             $createdAt = new DateTimeImmutable('now');
             $expiresAt = $createdAt->modify("+{$holdMinutes} minutes");
             $kodeBooking = 'SB-' . $createdAt->format('Ymd') . '-' . strtoupper(bin2hex(random_bytes(3)));
@@ -104,12 +117,15 @@ final class BookingService
                 $createdAt->format('Y-m-d H:i:s'),
                 $expiresAt->format('Y-m-d H:i:s')
             );
-            $this->schedules->updateStatusSlot($scheduleId, 'Ditahan');
+            if (count($parts) > 1) {
+                $this->reservations->saveSlots($resId, $parts);
+            }
+
             $this->reservations->addHistory(
                 $resId,
                 'Baru',
                 'Menunggu Pembayaran',
-                "Booking dibuat untuk {$slot['court_name']} ({$slot['tanggal']} " . substr((string) $slot['jam_mulai'], 0, 5) . '-' . substr((string) $slot['jam_selesai'], 0, 5) . ').',
+                count($parts) > 1 ? 'Booking dibuat untuk ' . count($parts) . ' slot.' : "Booking dibuat untuk {$slot['court_name']} ({$slot['tanggal']} " . substr((string) $slot['jam_mulai'], 0, 5) . '-' . substr((string) $slot['jam_selesai'], 0, 5) . ').',
                 $userId
             );
             $audit->log($userId, 'BUAT_RESERVASI', 'reservations', $resId, [
@@ -139,10 +155,16 @@ final class BookingService
             if ($e->getCode() === '23000') {
                 throw new RuntimeException('Slot sudah dipesan', 0, $e);
             }
+            if ($e instanceof \PDOException && in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) {
+                throw new \RuntimeException('Pesanan sedang diproses. Periksa status terbaru sebelum mencoba lagi.', 0, $e);
+            }
             throw $e;
         } catch (\Throwable $e) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
+            }
+            if ($e instanceof \PDOException && in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) {
+                throw new \RuntimeException('Pesanan sedang diproses. Periksa status terbaru sebelum mencoba lagi.', 0, $e);
             }
             throw $e;
         }
@@ -153,7 +175,7 @@ final class BookingService
      *
      * @return array<string, mixed>
      */
-    public function reschedule(int $reservasiId, int $jadwalBaruId, int $aktorId, bool $isAdmin = false, string $alasan = '', string $selisihSimulasi = ''): array
+    public function reschedule(int $reservasiId, int $jadwalBaruId, int $aktorId, bool $isAdmin = false, string $alasan = '', string $selisihSimulasi = '', int $sourceId = 0): array
     {
         if ($jadwalBaruId <= 0) {
             throw new InvalidArgumentException('Pilih slot pengganti terlebih dahulu.');
@@ -177,13 +199,19 @@ final class BookingService
                 throw new RuntimeException('Reschedule hanya diizinkan untuk reservasi berstatus Menunggu Pembayaran atau Confirmed.');
             }
 
+            $parts = $res['slots'];
             $oldScheduleId = (int) $res['schedule_id'];
+            if ($parts) {
+                $pos = array_search($sourceId, array_column($parts, 'schedule_id'));
+                if ($pos === false) throw new InvalidArgumentException('Pilih slot yang akan dipindahkan.');
+                $oldScheduleId = $sourceId;
+            }
             if ($oldScheduleId === $jadwalBaruId) {
                 throw new InvalidArgumentException('Slot pengganti tidak boleh sama dengan slot saat ini.');
             }
 
             // Terapkan batas waktu perubahan jadwal bagi Penyewa.
-            $oldStartTs = strtotime($res['tanggal'] . ' ' . $res['jam_mulai']);
+            $oldStartTs = strtotime($res['tanggal'] . ' ' . ($parts ? $parts[$pos]['jam_mulai'] : $res['jam_mulai']));
             if (!$isAdmin && $oldStartTs !== false && ($oldStartTs - time()) < ($minHours * 3600)) {
                 throw new RuntimeException("Batas waktu reschedule terlewati (minimal {$minHours} jam sebelum jam main).");
             }
@@ -191,6 +219,7 @@ final class BookingService
             // Kunci kedua jadwal dari ID terkecil agar transaksi tidak saling menunggu.
             $firstId = min($oldScheduleId, $jadwalBaruId);
             $secondId = max($oldScheduleId, $jadwalBaruId);
+            $this->schedules->lockCourts([$firstId, $secondId]);
             $firstSlot = $this->schedules->findScheduleWithCourt($firstId, true);
             $secondSlot = $this->schedules->findScheduleWithCourt($secondId, true);
 
@@ -203,6 +232,7 @@ final class BookingService
             if ($newSlot['court_status'] !== 'Aktif') {
                 throw new RuntimeException('Lapangan tujuan sedang nonaktif.');
             }
+            $this->schedules->assertFreeInterval($newSlot);
             $newEndTs = strtotime($newSlot['tanggal'] . ' ' . $newSlot['jam_selesai']);
             if ($newSlot['tanggal'] < date('Y-m-d') || ($newSlot['tanggal'] === date('Y-m-d') && $newEndTs !== false && $newEndTs <= time())) {
                 throw new InvalidArgumentException('Slot pengganti sudah lewat.');
@@ -211,7 +241,10 @@ final class BookingService
                 throw new RuntimeException('Slot pengganti sudah tidak tersedia.');
             }
 
-            $oldPrice = (string) $res['total_lapangan'];
+            if ($parts && $newSlot['tanggal'] !== $res['tanggal']) {
+                throw new InvalidArgumentException('Pilih jam pengganti pada tanggal yang sama untuk reservasi gabungan.');
+            }
+            $oldPrice = (string) ($parts ? $parts[$pos]['total_lapangan'] : $res['total_lapangan']);
             $newPrice = DecimalMath::computeSlotPrice(
                 (string) $newSlot['harga_per_jam'],
                 (string) $newSlot['jam_mulai'],
@@ -241,7 +274,15 @@ final class BookingService
             $this->schedules->updateStatusSlot($oldScheduleId, 'Tersedia');
             $newSlotStatus = $res['status'] === 'Confirmed' ? 'Terpesan' : 'Ditahan';
             $this->schedules->updateStatusSlot($jadwalBaruId, $newSlotStatus);
-            $this->reservations->updateScheduleAndTotal($reservasiId, $jadwalBaruId, $newPrice);
+            $primary = $newSlot;
+            $total = DecimalMath::add((string) $res['total_lapangan'], $diff);
+            if ($parts) {
+                $parts[$pos] = ['schedule_id' => $jadwalBaruId, 'total_lapangan' => $newPrice];
+                $this->reservations->saveSlots($reservasiId, $parts);
+                $parts = $this->reservations->findDetailedById($reservasiId, true)['slots'];
+                $primary = $parts[0];
+            }
+            $this->reservations->updateScheduleAndTotal($reservasiId, (int) ($primary['schedule_id'] ?? $jadwalBaruId), $total);
 
             $oldLabel = "{$oldSlot['court_name']} ({$oldSlot['tanggal']} " . substr((string) $oldSlot['jam_mulai'], 0, 5) . '-' . substr((string) $oldSlot['jam_selesai'], 0, 5) . ')';
             $newLabel = "{$newSlot['court_name']} ({$newSlot['tanggal']} " . substr((string) $newSlot['jam_mulai'], 0, 5) . '-' . substr((string) $newSlot['jam_selesai'], 0, 5) . ')';
@@ -258,11 +299,12 @@ final class BookingService
                 if (in_array($activeTxn['status'], ['Draft', 'Pending'], true)) {
                     $newGrandTotal = DecimalMath::add((string) $activeTxn['grand_total'], $diff);
                     $this->transactions->updateBookingCharge($txnId, $newGrandTotal, [
-                        'name' => $newSlot['court_name'],
-                        'date' => $newSlot['tanggal'],
-                        'start' => $newSlot['jam_mulai'],
-                        'end' => $newSlot['jam_selesai'],
-                        'amount' => $newPrice,
+                        'name' => $primary['court_name'],
+                        'date' => $primary['tanggal'],
+                        'start' => $primary['jam_mulai'],
+                        'end' => $primary['jam_selesai'],
+                        'amount' => $total,
+                        'slots' => $parts,
                     ]);
                     $this->transactions->expirePendingPaymentsForTransaction($txnId);
                 } elseif ($activeTxn['status'] === 'Lunas' && DecimalMath::cmp($diff, '0.00') !== 0) {
@@ -304,10 +346,16 @@ final class BookingService
             if ($e->getCode() === '23000') {
                 throw new RuntimeException('Slot pengganti sudah dipesan pengguna lain.', 0, $e);
             }
+            if ($e instanceof \PDOException && in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) {
+                throw new \RuntimeException('Pesanan sedang diproses. Periksa status terbaru sebelum mencoba lagi.', 0, $e);
+            }
             throw $e;
         } catch (\Throwable $e) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
+            }
+            if ($e instanceof \PDOException && in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) {
+                throw new \RuntimeException('Pesanan sedang diproses. Periksa status terbaru sebelum mencoba lagi.', 0, $e);
             }
             throw $e;
         }
@@ -339,13 +387,8 @@ final class BookingService
                 throw new RuntimeException("Batas pembatalan terlewati (minimal {$minHours} jam sebelum jam main). Hubungi Admin untuk bantuan.");
             }
 
-            $schedId = (int) $res['schedule_id'];
-            $slot = $this->schedules->findScheduleWithCourt($schedId, true);
-
+            $this->reservations->changeSlotStatus($res, $res['status'] === 'Confirmed' ? 'Terpesan' : 'Ditahan', 'Tersedia');
             $this->reservations->updateStatus($reservasiId, 'Dibatalkan');
-            if ($slot && in_array($slot['status_slot'], ['Ditahan', 'Terpesan'], true)) {
-                $this->schedules->updateStatusSlot($schedId, 'Tersedia');
-            }
 
             $note = 'Dibatalkan oleh ' . ($isAdmin ? 'Admin' : 'Penyewa');
             if (trim($alasan) !== '') {
@@ -391,6 +434,9 @@ final class BookingService
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
+            if ($e instanceof \PDOException && in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) {
+                throw new \RuntimeException('Pesanan sedang diproses. Periksa status terbaru sebelum mencoba lagi.', 0, $e);
+            }
             throw $e;
         }
     }
@@ -411,6 +457,9 @@ final class BookingService
             $this->pdo->commit();
         } catch (\Throwable $e) {
             $this->pdo->rollBack();
+            if ($e instanceof \PDOException && in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) {
+                throw new \RuntimeException('Pesanan sedang diproses. Periksa status terbaru sebelum mencoba lagi.', 0, $e);
+            }
             throw $e;
         }
     }

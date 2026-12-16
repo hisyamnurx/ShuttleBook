@@ -49,6 +49,7 @@ final class AdminReservationController extends BaseController
         if ($replacementDate < $today) {
             $replacementDate = $today;
         }
+        if (!empty($detail['slots'])) $replacementDate = $detail['tanggal'];
         $availableSlots = array_values(array_filter(
             $this->courts->listSchedulesByDate($replacementDate, null, true),
             static fn (array $s): bool => $s['status_slot'] === 'Tersedia'
@@ -111,7 +112,7 @@ final class AdminReservationController extends BaseController
         $alasan = trim((string) ($post['alasan'] ?? 'Reschedule oleh Admin'));
 
         try {
-            $out = $this->bookingService->reschedule($resId, $newSlotId, $admin->getId(), true, $alasan, trim((string) ($post['selisih_simulasi'] ?? '')));
+            $out = $this->bookingService->reschedule($resId, $newSlotId, $admin->getId(), true, $alasan, trim((string) ($post['selisih_simulasi'] ?? '')), (int) ($post['source_schedule_id'] ?? 0));
             $this->session->flash('success', "Reservasi dipindahkan ke {$out['new_slot']}.");
         } catch (\Throwable $e) {
             $this->session->flash('error', $e->getMessage());

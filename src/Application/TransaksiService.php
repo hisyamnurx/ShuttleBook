@@ -35,7 +35,7 @@ final class TransaksiService
      * @param array<int, int> $racketQtys Jumlah per ID raket.
      * @return array<string, mixed>
      */
-    public function checkout(int $userId, ?int $reservationId, array $productQtys, array $racketQtys, ?string $checkoutKey = null): array
+    public function checkout(int $userId, ?int $reservationId, array $productQtys, array $racketQtys, ?string $checkoutKey = null, ?int $replaceId = null, ?string $expectedTotal = null): array
     {
         if ($reservationId === null && $productQtys === [] && $racketQtys === []) {
             throw new InvalidArgumentException('Keranjang kosong. Pilih jadwal booking, raket, atau produk terlebih dahulu.');
@@ -72,7 +72,7 @@ final class TransaksiService
                 }
 
                 // Hindari benturan kunci active_reservation_id jika reservasi sudah memiliki transaksi Pending.
-                $activeTxn = $this->transactions->findActiveByReservationId($reservationId);
+                $activeTxn = $this->transactions->findActiveByReservationId($reservationId, true);
                 if ($activeTxn) {
                     if ($activeTxn['status'] === 'Lunas') {
                         throw new RuntimeException('Reservasi ini sudah memiliki transaksi Lunas.');
@@ -89,12 +89,16 @@ final class TransaksiService
                     'start' => $res['jam_mulai'],
                     'end' => $res['jam_selesai'],
                     'amount' => $courtAmount,
+                    'slots' => $res['slots'],
                 ];
             }
 
+            if ($expectedTotal !== null && (int) ($existingPendingForRes['id'] ?? 0) !== (int) $replaceId) {
+                throw new RuntimeException('Tagihan berubah. Periksa kembali rincian pembayaran.');
+            }
             if ($existingPendingForRes !== null) {
                 // Batalkan transaksi Pending lama agar rincian pesanan baru sesuai dengan isi keranjang.
-                if ($productQtys !== [] || $racketQtys !== []) {
+                if ($replaceId !== null || $productQtys !== [] || $racketQtys !== []) {
                     $this->transactions->updateStatus((int) $existingPendingForRes['id'], 'Batal');
                     $this->transactions->expirePendingPaymentsForTransaction((int) $existingPendingForRes['id']);
                 } else {
@@ -140,6 +144,9 @@ final class TransaksiService
             }
 
             $grandTotal = DecimalMath::add($courtAmount, DecimalMath::add($totalProducts, $totalRackets));
+            if ($expectedTotal !== null && DecimalMath::cmp($grandTotal, $expectedTotal) !== 0) {
+                throw new RuntimeException('Harga berubah. Periksa kembali total checkout.');
+            }
             if (DecimalMath::cmp($grandTotal, '0.00') <= 0) {
                 throw new InvalidArgumentException('Total transaksi harus lebih dari Rp0.');
             }
@@ -179,6 +186,9 @@ final class TransaksiService
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
+            if ($e instanceof \PDOException && in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) {
+                throw new \RuntimeException('Pesanan sedang diproses. Periksa status terbaru sebelum mencoba lagi.', 0, $e);
+            }
             throw $e;
         }
     }
@@ -198,16 +208,16 @@ final class TransaksiService
 
         $this->pdo->beginTransaction();
         try {
+            if ($reservationId) {
+                $this->reservations->findDetailedById($reservationId, true);
+            }
+
             // Periksa peran Admin di basis data.
             $actorRoleStmt = $this->pdo->prepare("SELECT role, status FROM users WHERE id = :id LIMIT 1");
             $actorRoleStmt->execute(['id' => $adminId]);
             $actor = $actorRoleStmt->fetch();
             if (!$actor || $actor['role'] !== 'Admin' || $actor['status'] !== 'Aktif') {
                 throw new RuntimeException('Hanya Admin aktif yang berhak mengesahkan pembayaran tunai.');
-            }
-
-            if ($reservationId) {
-                $this->reservations->findDetailedById($reservationId, true);
             }
 
             $txn = $this->transactions->findById($transaksiId, true);
@@ -232,8 +242,6 @@ final class TransaksiService
 
             $kembalian = DecimalMath::sub($uangDiterima, $grandTotal);
             $paymentId = $this->settleTransactionAtomically($txn, 'Cash', null, $uangDiterima, $kembalian, $adminId);
-            $invoice = $this->createOrReuseInvoiceInternal($transaksiId);
-
             $audit->log($adminId, 'PEMBAYARAN_CASH', 'transactions', $transaksiId, [
                 'nomor_transaksi' => $txn['nomor_transaksi'],
                 'nominal' => $grandTotal,
@@ -242,6 +250,7 @@ final class TransaksiService
                 'payment_id' => $paymentId,
             ]);
 
+            $invoice = $this->createOrReuseInvoiceInternal($transaksiId);
             $this->pdo->commit();
 
             return [
@@ -257,6 +266,9 @@ final class TransaksiService
         } catch (\Throwable $e) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
+            }
+            if ($e instanceof \PDOException && in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) {
+                throw new \RuntimeException('Pesanan sedang diproses. Periksa status terbaru sebelum mencoba lagi.', 0, $e);
             }
             throw $e;
         }
@@ -330,6 +342,9 @@ final class TransaksiService
         } catch (\Throwable $e) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
+            }
+            if ($e instanceof \PDOException && in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) {
+                throw new \RuntimeException('Pesanan sedang diproses. Periksa status terbaru sebelum mencoba lagi.', 0, $e);
             }
             throw $e;
         }
@@ -420,12 +435,12 @@ final class TransaksiService
 
             if ($statusIn === 'Paid') {
                 $this->settleTransactionAtomically($txn, (string) $payment['metode'], (int) $payment['id'], null, '0.00', null);
-                $invoice = $this->createOrReuseInvoiceInternal($txnId);
                 $audit->log((int) $txn['user_id'], 'CALLBACK_DIGITAL_PAID', 'payments', (int) $payment['id'], [
                     'gateway_ref' => $gatewayRef,
                     'metode' => $payment['metode'],
                     'nominal' => $nominal,
                 ]);
+                $invoice = $this->createOrReuseInvoiceInternal($txnId);
                 $this->pdo->commit();
                 return ['idempotent' => false, 'status' => 'Paid', 'transaction_id' => $txnId, 'invoice' => $invoice];
             }
@@ -437,6 +452,9 @@ final class TransaksiService
         } catch (\Throwable $e) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
+            }
+            if ($e instanceof \PDOException && in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) {
+                throw new \RuntimeException('Pesanan sedang diproses. Periksa status terbaru sebelum mencoba lagi.', 0, $e);
             }
             throw $e;
         }
@@ -458,9 +476,7 @@ final class TransaksiService
         if (($reservation['status'] ?? null) === 'Menunggu Pembayaran') {
             $reservationId = (int) $reservation['id'];
             $this->reservations->updateStatus($reservationId, 'Kedaluwarsa');
-            if ($reservation['status_slot'] === 'Ditahan') {
-                $this->schedules->updateStatusSlot((int) $reservation['schedule_id'], 'Tersedia');
-            }
+            $this->reservations->changeSlotStatus($reservation, 'Ditahan', 'Tersedia');
             $this->reservations->addHistory($reservationId, 'Menunggu Pembayaran', 'Kedaluwarsa', 'Pembayaran digital kedaluwarsa.', $userId);
         }
         $audit->log($userId, 'CALLBACK_DIGITAL_EXPIRED', 'transactions', $txnId);
@@ -511,6 +527,7 @@ final class TransaksiService
         if ($invoiceReservation) {
             $snapshot = json_decode((string) ($txn['booking_snapshot'] ?? ''), true);
             if (is_array($snapshot)) {
+                $invoiceReservation['slots'] = $snapshot['slots'] ?? [];
                 $invoiceReservation['court_name'] = $snapshot['name'] ?? $invoiceReservation['court_name'];
                 $invoiceReservation['tanggal'] = $snapshot['date'] ?? $invoiceReservation['tanggal'];
                 $invoiceReservation['jam_mulai'] = $snapshot['start'] ?? $invoiceReservation['jam_mulai'];
@@ -566,8 +583,12 @@ final class TransaksiService
             if (!$slot || $slot['status_slot'] !== 'Ditahan' || $this->paymentDeadlinePassed($txn, $res)) {
                 throw new RuntimeException('Slot sudah tidak ditahan atau masa pembayaran sudah berakhir.');
             }
+            foreach (($res['slots'] ?: [$slot]) as $part) {
+                $part['id'] = $part['schedule_id'] ?? $part['id'];
+                $this->schedules->assertFreeInterval($part);
+            }
             $this->reservations->updateStatus($resId, 'Confirmed');
-            $this->schedules->updateStatusSlot((int) $res['schedule_id'], 'Terpesan');
+            $this->reservations->changeSlotStatus($res, 'Ditahan', 'Terpesan');
             $this->reservations->addHistory($resId, 'Menunggu Pembayaran', 'Confirmed', "Pelunasan diterima ({$metode}).", $actorId);
         }
 
@@ -631,8 +652,21 @@ final class TransaksiService
         }
 
         $nomorInvoice = 'INV-SB-' . date('Ymd') . '-' . str_pad((string) $transaksiId, 4, '0', STR_PAD_LEFT) . '-' . strtoupper(bin2hex(random_bytes(2)));
-        $relPath = $this->pdfGenerator->generateInvoicePdf($nomorInvoice, $detail);
-        $invId = $this->transactions->insertInvoice($transaksiId, $nomorInvoice, $relPath);
+        $relPath = $this->pdfGenerator->generateInvoicePdf($nomorInvoice, $detail, true);
+        try {
+            $invId = $this->transactions->insertInvoice($transaksiId, $nomorInvoice, $relPath);
+        } catch (\PDOException $e) {
+            // Hanya bersihkan PDF baru setelah memastikan tidak ada pemiliknya.
+            $owner = $this->pdo->prepare('SELECT id FROM invoices WHERE file_path=? LIMIT 1');
+            $owner->execute([$relPath]);
+            if (!$owner->fetchColumn() && !str_starts_with((string) $e->getCode(), '08')) {
+                unlink($this->pdfGenerator->resolveAbsolutePath($relPath));
+            }
+            if ($e instanceof \PDOException && in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) {
+                throw new \RuntimeException('Pesanan sedang diproses. Periksa status terbaru sebelum mencoba lagi.', 0, $e);
+            }
+            throw $e;
+        }
         return $this->transactions->findActiveInvoice($transaksiId) ?? [
             'id' => $invId,
             'transaction_id' => $transaksiId,

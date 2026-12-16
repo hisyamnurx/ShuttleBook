@@ -47,8 +47,8 @@
               <td><strong><?= e($r['kode_booking']) ?></strong></td>
               <td><?= e($r['user_name']) ?><br><small style="color:var(--sb-text-muted)">@<?= e($r['username']) ?></small></td>
               <td>
-                <strong><?= e($r['court_name']) ?></strong><br>
-                <small style="color:var(--sb-text-secondary)"><?= e(format_tanggal_id((string) $r['tanggal'], true)) ?> · <?= e(format_jam_slot((string) $r['jam_mulai'], (string) $r['jam_selesai'])) ?></small>
+                <strong><?= e(!empty($r['slots']) ? count($r['slots']).' slot' : $r['court_name']) ?></strong><br>
+                <small style="color:var(--sb-text-secondary)"><?= e(format_tanggal_id((string) $r['tanggal'], true)) ?> · <?= e(\ShuttleBook\Http\View::slotTimes($r)) ?></small>
               </td>
               <td class="num"><?= e(rupiah((string) $r['total_lapangan'])) ?></td>
               <td><span class="sb-badge <?= e(View::badgeClass((string) $r['status'])) ?>"><?= e($r['status']) ?></span></td>
@@ -66,8 +66,8 @@
       <div>
         <span class="sb-badge <?= e(View::badgeClass((string) $detail['status'])) ?>"><?= e($detail['status']) ?></span>
         <h2 style="font-size:1.2rem;margin-top:6px"><?= e($detail['kode_booking']) ?></h2>
-        <p style="font-size:0.85rem;color:var(--sb-text-secondary)"><?= e($detail['user_name']) ?> · <?= e($detail['court_name']) ?></p>
-        <p style="font-size:0.85rem;color:var(--sb-text-secondary)"><?= e(format_tanggal_id((string) $detail['tanggal'], true)) ?> · <?= e(format_jam_slot((string) $detail['jam_mulai'], (string) $detail['jam_selesai'])) ?></p>
+        <p style="font-size:0.85rem;color:var(--sb-text-secondary)"><?= e($detail['user_name']) ?> · <?= e(!empty($detail['slots']) ? count($detail['slots']).' slot' : $detail['court_name']) ?></p>
+        <p style="font-size:0.85rem;color:var(--sb-text-secondary)"><?= e(format_tanggal_id((string) $detail['tanggal'], true)) ?> · <?= e(\ShuttleBook\Http\View::slotTimes($detail)) ?></p>
       </div>
       <a class="sb-btn sb-btn--ghost sb-btn--sm" href="/admin/reservasi">Tutup</a>
     </div>
@@ -79,7 +79,7 @@
         <div class="sb-field">
           <label class="sb-label" for="cmbAksi">Ubah Status Reservasi</label>
           <select id="cmbAksi" name="target_status" data-sb-select>
-            <?php if ($detail['status'] === 'Confirmed'): ?>
+            <?php if ($detail['status'] === 'Confirmed' && \ShuttleBook\Repository\ReservationRepository::hasEnded($detail)): ?>
               <option value="Selesai">Tandai Selesai (Sesi dimainkan)</option>
             <?php endif; ?>
             <option value="Dibatalkan">Batalkan Reservasi (Lepas slot)</option>
@@ -96,6 +96,15 @@
         <input type="hidden" name="csrf" value="<?= e($csrfToken ?? '') ?>">
         <input type="hidden" name="reservation_id" value="<?= (int) $detail['id'] ?>">
         <div class="sb-field">
+          <?php if (!empty($detail['slots'])): ?>
+            <label class="sb-label" for="sourceSlot">Slot yang dipindahkan</label>
+            <select id="sourceSlot" name="source_schedule_id" class="sb-input" required style="margin-bottom:10px">
+              <option value="">Pilih slot asal</option>
+              <?php foreach ($detail['slots'] as $part): ?>
+                <option value="<?= (int) $part['schedule_id'] ?>"><?= e($part['court_name'] . ' · ' . format_jam_slot($part['jam_mulai'], $part['jam_selesai']) . ' · ' . rupiah($part['total_lapangan'])) ?></option>
+              <?php endforeach; ?>
+            </select>
+          <?php endif; ?>
           <label class="sb-label" for="adminReschSlot">Reschedule Cepat (<?= e(format_tanggal_id($replacementDate, true)) ?>)</label>
           <select id="adminReschSlot" name="new_schedule_id" data-sb-select>
             <option value="">Pilih slot tersedia</option>

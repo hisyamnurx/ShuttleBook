@@ -58,6 +58,9 @@ final class AdminService
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
+            if ($e instanceof \PDOException && in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) {
+                throw new \RuntimeException('Pesanan sedang diproses. Periksa status terbaru sebelum mencoba lagi.', 0, $e);
+            }
             throw $e;
         }
     }
@@ -84,7 +87,7 @@ final class AdminService
         $this->pdo->beginTransaction();
         try {
             if ($scheduleId === null || $scheduleId <= 0) {
-                $court = $this->schedules->findCourtById($courtId);
+                $court = $this->schedules->findCourtById($courtId, true);
                 if (!$court) {
                     throw new RuntimeException('Lapangan tidak ditemukan.');
                 }
@@ -97,6 +100,7 @@ final class AdminService
                 return $newId;
             }
 
+            $this->schedules->lockCourts([$scheduleId]);
             $existing = $this->schedules->findScheduleWithCourt($scheduleId, true);
             if (!$existing) {
                 throw new RuntimeException('Slot jadwal tidak ditemukan.');
@@ -118,6 +122,9 @@ final class AdminService
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
+            if ($e instanceof \PDOException && in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) {
+                throw new \RuntimeException('Pesanan sedang diproses. Periksa status terbaru sebelum mencoba lagi.', 0, $e);
+            }
             throw $e;
         }
     }
@@ -138,15 +145,15 @@ final class AdminService
         if ($hourStart < 6 || $hourEnd > 23 || $hourEnd <= $hourStart) {
             throw new InvalidArgumentException('Rentang jam operasional harus antara 06:00 hingga 23:00.');
         }
-        $court = $this->schedules->findCourtById($courtId);
-        if (!$court) {
-            throw new RuntimeException('Lapangan tidak ditemukan.');
-        }
-
         $created = 0;
         $audit = new AuditLogger($this->pdo);
         $this->pdo->beginTransaction();
         try {
+            $court = $this->schedules->findCourtById($courtId, true);
+            if (!$court) {
+                throw new RuntimeException('Lapangan tidak ditemukan.');
+            }
+    
             $cursor = $d1;
             while ($cursor <= $d2) {
                 $tgl = $cursor->format('Y-m-d');
@@ -170,6 +177,9 @@ final class AdminService
         } catch (\Throwable $e) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
+            }
+            if ($e instanceof \PDOException && in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) {
+                throw new \RuntimeException('Pesanan sedang diproses. Periksa status terbaru sebelum mencoba lagi.', 0, $e);
             }
             throw $e;
         }
@@ -201,6 +211,9 @@ final class AdminService
                 if ($current !== 'Confirmed') {
                     throw new InvalidArgumentException("Transisi tidak valid: hanya reservasi berstatus Confirmed yang dapat diselesaikan (status saat ini: {$current}).");
                 }
+                if (!ReservationRepository::hasEnded($res)) {
+                    throw new InvalidArgumentException('Semua sesi harus berakhir sebelum reservasi diselesaikan.');
+                }
                 $this->reservations->updateStatus($reservationId, 'Selesai');
                 $note = trim($catatan) !== '' ? trim($catatan) : 'Sesi permainan selesai diverifikasi Admin.';
                 $this->reservations->addHistory($reservationId, $current, 'Selesai', $note, $adminId);
@@ -213,6 +226,9 @@ final class AdminService
         } catch (\Throwable $e) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
+            }
+            if ($e instanceof \PDOException && in_array((int) ($e->errorInfo[1] ?? 0), [1205, 1213], true)) {
+                throw new \RuntimeException('Pesanan sedang diproses. Periksa status terbaru sebelum mencoba lagi.', 0, $e);
             }
             throw $e;
         }

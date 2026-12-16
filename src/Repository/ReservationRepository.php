@@ -37,15 +37,61 @@ final class ReservationRepository
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute(['id' => $reservationId]);
         $row = $stmt->fetch();
-        return $row ?: null;
+        return $row ? $this->withSlots([$row], $forUpdate)[0] : null;
+    }
+
+    /** Ambil seluruh slot dalam satu kueri. Reservasi lama tetap memakai schedule_id. */
+    private function withSlots(array $rows, bool $lock = false): array
+    {
+        if (!$rows) return [];
+        $ids = array_map('intval', array_column($rows, 'id'));
+        $sql = 'SELECT rs.reservation_id, rs.schedule_id, rs.amount AS total_lapangan,
+                       s.court_id, c.nama AS court_name, s.tanggal, s.jam_mulai, s.jam_selesai
+                FROM reservation_slots rs JOIN schedules s ON s.id=rs.schedule_id
+                JOIN courts c ON c.id=s.court_id
+                WHERE rs.reservation_id IN (' . implode(',', $ids) . ')
+                ORDER BY s.tanggal, s.jam_mulai, s.id';
+        $groups = [];
+        foreach ($this->pdo->query($sql . ($lock ? ' FOR UPDATE' : '')) as $part) {
+            $groups[$part['reservation_id']][] = $part;
+        }
+        foreach ($rows as &$row) {
+            $row['slots'] = $groups[$row['id']] ?? [];
+            if (!empty($row['closed_snapshot'])) {
+                $row = array_replace($row, json_decode($row['closed_snapshot'], true, 512, JSON_THROW_ON_ERROR));
+            }
+        }
+        return $rows;
+    }
+
+    public function saveSlots(int $id, array $parts): void
+    {
+        $this->pdo->prepare('DELETE FROM reservation_slots WHERE reservation_id=?')->execute([$id]);
+        $add = $this->pdo->prepare('INSERT INTO reservation_slots (reservation_id,schedule_id,amount) VALUES (?,?,?)');
+        foreach ($parts as $part) {
+            $add->execute([$id, $part['schedule_id'], $part['total_lapangan']]);
+        }
+    }
+
+    public function changeSlotStatus(array $res, string $from, string $to): void
+    {
+        $ids = array_column($res['slots'] ?: [$res], 'schedule_id');
+        sort($ids, SORT_NUMERIC);
+        $stmt = $this->pdo->prepare('UPDATE schedules SET status_slot=? WHERE id=? AND status_slot=?');
+        foreach ($ids as $id) {
+            $stmt->execute([$to, $id, $from]);
+            if ($stmt->rowCount() !== 1) {
+                throw new \RuntimeException('Status slot berubah. Muat ulang jadwal sebelum melanjutkan.');
+            }
+        }
     }
 
     public function hasActiveForSchedule(int $scheduleId): bool
     {
         $stmt = $this->pdo->prepare(
-            "SELECT 1 FROM reservations WHERE schedule_id = :sid AND status IN ('Menunggu Pembayaran', 'Confirmed') LIMIT 1"
+            "SELECT 1 FROM reservations WHERE (schedule_id = :sid OR id IN (SELECT reservation_id FROM reservation_slots WHERE active_schedule_id=:other)) AND status IN ('Menunggu Pembayaran', 'Confirmed') LIMIT 1"
         );
-        $stmt->execute(['sid' => $scheduleId]);
+        $stmt->execute(['sid' => $scheduleId, 'other' => $scheduleId]);
         return (bool) $stmt->fetchColumn();
     }
 
@@ -66,10 +112,28 @@ final class ReservationRepository
         return (int) $this->pdo->lastInsertId();
     }
 
+    public static function hasEnded(array $res, ?int $now = null): bool
+    {
+        $now ??= time();
+        $zone = new \DateTimeZone('Asia/Jakarta');
+        foreach (($res['slots'] ?? []) ?: [$res] as $part) {
+            $end = new DateTimeImmutable($part['tanggal'] . ' ' . $part['jam_selesai'], $zone);
+            if ($end->getTimestamp() > $now) return false;
+        }
+        return true;
+    }
+
     public function updateStatus(int $reservationId, string $status): void
     {
         $stmt = $this->pdo->prepare('UPDATE reservations SET status = :st WHERE id = :id');
         $stmt->execute(['st' => $status, 'id' => $reservationId]);
+        if (!in_array($status, ['Menunggu Pembayaran', 'Confirmed'], true)) {
+            $res = $this->findDetailedById($reservationId, true);
+            $snapshot = array_intersect_key($res, array_flip(['court_id','court_name','tanggal','jam_mulai','jam_selesai','slots']));
+            $this->pdo->prepare('UPDATE reservations SET closed_snapshot=? WHERE id=? AND closed_snapshot IS NULL')
+                ->execute([json_encode($snapshot, JSON_THROW_ON_ERROR), $reservationId]);
+            $this->pdo->prepare('UPDATE reservation_slots SET active=0 WHERE reservation_id=?')->execute([$reservationId]);
+        }
     }
 
     public function updateScheduleAndTotal(int $reservationId, int $newScheduleId, string $newTotalLapangan): void
@@ -147,11 +211,14 @@ final class ReservationRepository
             $params['uid'] = $userId;
         }
         if ($search !== '') {
-            $sql .= ' AND (r.kode_booking LIKE :q1 OR u.nama_lengkap LIKE :q2 OR c.nama LIKE :q3 OR t.nomor_transaksi LIKE :q4)';
+            $sql .= ' AND (r.kode_booking LIKE :q1 OR u.nama_lengkap LIKE :q2 OR (r.closed_snapshot IS NULL AND
+                (c.nama LIKE :q3 OR EXISTS (SELECT 1 FROM reservation_slots rs JOIN schedules ss ON ss.id=rs.schedule_id
+                    JOIN courts cc ON cc.id=ss.court_id WHERE rs.reservation_id=r.id AND cc.nama LIKE :secondary)))
+                OR JSON_SEARCH(r.closed_snapshot, \'one\', :historical, NULL, \'$.court_name\', \'$.slots[*].court_name\') IS NOT NULL OR t.nomor_transaksi LIKE :q4)';
             $like = '%' . $search . '%';
             $params['q1'] = $like;
             $params['q2'] = $like;
-            $params['q3'] = $like;
+            $params['q3'] = $params['secondary'] = $params['historical'] = $like;
             $params['q4'] = $like;
         }
         if ($status !== '') {
@@ -169,7 +236,7 @@ final class ReservationRepository
         $sql .= ' ORDER BY r.created_at DESC, r.id DESC LIMIT ' . (int) $limit;
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($params);
-        return $stmt->fetchAll();
+        return $this->withSlots($stmt->fetchAll(), false);
     }
 
     /** @return list<array<string, mixed>> */
@@ -179,13 +246,20 @@ final class ReservationRepository
                 WHERE status = 'Menunggu Pembayaran' AND expires_at <= :now";
         $params = ['now' => (new DateTimeImmutable('now'))->format('Y-m-d H:i:s')];
         if ($onlyScheduleId !== null) {
-            $sql .= ' AND schedule_id = :sid';
+            $sql .= ' AND (schedule_id = :sid OR id IN (SELECT reservation_id FROM reservation_slots WHERE active_schedule_id=:other))';
+            $params['other'] = $onlyScheduleId;
             $params['sid'] = $onlyScheduleId;
         }
-        $sql .= ' FOR UPDATE';
-        $stmt = $this->pdo->prepare($sql);
+        $stmt = $this->pdo->prepare($sql . ' ORDER BY id');
         $stmt->execute($params);
-        return $stmt->fetchAll();
+        $expired = [];
+        foreach ($stmt->fetchAll() as $candidate) {
+            $row = $this->findDetailedById((int) $candidate['id'], true);
+            if ($row && $row['status'] === 'Menunggu Pembayaran' && $row['expires_at'] <= $params['now']) {
+                $expired[] = $row;
+            }
+        }
+        return $expired;
     }
 
     public function insertRating(int $reservationId, int $userId, int $courtId, int $nilai, string $ulasan): int

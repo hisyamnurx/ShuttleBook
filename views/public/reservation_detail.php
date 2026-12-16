@@ -14,7 +14,7 @@ $canRate = $res['status'] === 'Selesai' && empty($res['rating_id']);
 <div class="sb-page-head">
   <div>
     <h1>Detail Reservasi <?= e($res['kode_booking']) ?></h1>
-    <p class="sb-page-head__sub"><?= e($res['court_name']) ?> · <?= e(format_tanggal_id((string) $res['tanggal'])) ?> · <?= e(format_jam_slot((string) $res['jam_mulai'], (string) $res['jam_selesai'])) ?></p>
+    <p class="sb-page-head__sub"><?= e(!empty($res['slots']) ? count($res['slots']).' slot' : $res['court_name']) ?> · <?= e(format_tanggal_id((string) $res['tanggal'])) ?> · <?= e(\ShuttleBook\Http\View::slotTimes($res)) ?></p>
   </div>
   <span class="sb-badge <?= e(View::badgeClass((string) $res['status'])) ?>" style="font-size:0.88rem;padding:6px 14px"><?= e($res['status']) ?></span>
 </div>
@@ -23,22 +23,81 @@ $canRate = $res['status'] === 'Selesai' && empty($res['rating_id']);
   <div style="display:flex;flex-direction:column;gap:20px">
     <!-- Info Utama -->
     <section class="sb-card">
-      <h2 style="font-size:1.15rem;margin-bottom:12px">Ringkasan Pemesanan</h2>
-      <dl style="display:grid;grid-template-columns:repeat(2, minmax(0,1fr));gap:12px;margin:0;font-size:0.9rem">
-        <div><dt style="color:var(--sb-text-muted);font-size:0.8rem">Lapangan</dt><dd style="margin:2px 0 0;font-weight:700"><?= e($res['court_name']) ?></dd></div>
-        <div><dt style="color:var(--sb-text-muted);font-size:0.8rem">Biaya Lapangan</dt><dd style="margin:2px 0 0;font-weight:700"><?= e(rupiah((string) $res['total_lapangan'])) ?></dd></div>
-        <div><dt style="color:var(--sb-text-muted);font-size:0.8rem">Tanggal &amp; Jam</dt><dd style="margin:2px 0 0;font-weight:700"><?= e(format_tanggal_id((string) $res['tanggal'], true)) ?> · <?= e(format_jam_slot((string) $res['jam_mulai'], (string) $res['jam_selesai'])) ?></dd></div>
-        <div>
-          <dt style="color:var(--sb-text-muted);font-size:0.8rem">Status Transaksi</dt>
-          <dd style="margin:2px 0 0;font-weight:700">
-            <?php if (!empty($res['transaction_id'])): ?>
-              <?= e($res['nomor_transaksi']) ?> (<?= e($res['transaction_status']) ?>)
-            <?php else: ?>
-              Belum checkout
-            <?php endif; ?>
-          </dd>
+      <?php if ($purchase): ?>
+        <?php
+        $tx = $purchase['transaction'];
+        $court = $purchase['invoice_reservation'];
+        $lines = [];
+        foreach (($court['slots'] ?? []) ?: [$court] as $part) {
+            $lines[] = [
+                'name' => 'Sewa lapangan · ' . $part['court_name'] . ' · ' . format_jam_slot($part['jam_mulai'], $part['jam_selesai']),
+                'qty' => '1 slot',
+                'price' => $part['total_lapangan'],
+                'subtotal' => $part['total_lapangan'],
+            ];
+        }
+        foreach ($purchase['rentals'] as $rental) {
+            $lines[] = [
+                'name' => 'Sewa raket · ' . ($rental['nama_item'] ?: $rental['racket_name']),
+                'qty' => (int) $rental['qty'] . ' unit',
+                'price' => $rental['harga_satuan'],
+                'subtotal' => $rental['subtotal'],
+            ];
+        }
+        foreach ($purchase['items'] as $item) {
+            $lines[] = [
+                'name' => 'Produk · ' . $item['nama_item'],
+                'qty' => (string) (int) $item['qty'],
+                'price' => $item['harga_satuan'],
+                'subtotal' => $item['subtotal'],
+            ];
+        }
+        ?>
+        <style>
+          .sb-purchase-row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px 16px; }
+          .sb-purchase-row > :first-child { min-width:0; overflow-wrap:anywhere; }
+          .sb-purchase-line { padding:12px 0; border-bottom:1px solid var(--sb-border); font-size:.92rem; }
+          .sb-purchase-meta { color:var(--sb-text-secondary); margin-top:3px; font-size:.83rem; }
+          .sb-purchase-price { margin-left:auto; font-variant-numeric:tabular-nums; white-space:nowrap; }
+          .sb-purchase-total { padding-top:15px; font-weight:700; color:var(--sb-primary-dark); }
+        </style>
+        <div class="sb-purchase-row" style="margin-bottom:6px">
+          <div>
+            <h2 style="font-size:1.15rem;margin:0">Rincian Pembelian</h2>
+            <div class="sb-purchase-meta">
+              <?= e($tx['nomor_transaksi']) ?>
+              <?php if (!empty($purchase['payment']['metode'])): ?>
+                · <?= e($purchase['payment']['metode'] === 'Cash' ? 'Tunai' : $purchase['payment']['metode']) ?>
+              <?php endif; ?>
+            </div>
+          </div>
+          <span class="sb-badge <?= e(View::badgeClass((string) $tx['status'])) ?>"><?= e($tx['status']) ?></span>
         </div>
-      </dl>
+        <dl style="margin:0">
+          <?php foreach ($lines as $line): ?>
+            <div class="sb-purchase-row sb-purchase-line">
+              <dt>
+                <strong><?= e($line['name']) ?></strong>
+                <div class="sb-purchase-meta"><?= e($line['qty']) ?> × <?= e(rupiah((string) $line['price'])) ?></div>
+              </dt>
+              <dd class="sb-purchase-price" style="font-weight:600"><?= e(rupiah((string) $line['subtotal'])) ?></dd>
+            </div>
+          <?php endforeach; ?>
+          <div class="sb-purchase-row sb-purchase-total">
+            <dt>Total transaksi</dt>
+            <dd class="sb-purchase-price" style="font-size:1.2rem"><?= e(rupiah((string) $tx['grand_total'])) ?></dd>
+          </div>
+        </dl>
+      <?php else: ?>
+        <h2 style="font-size:1.15rem;margin-bottom:12px">Ringkasan Pemesanan</h2>
+        <?php foreach (($res['slots'] ?? []) ?: [$res] as $part): ?>
+          <div style="display:flex;gap:8px 16px;justify-content:space-between;flex-wrap:wrap">
+            <span><?= e($part['court_name'] . ' · ' . format_jam_slot($part['jam_mulai'], $part['jam_selesai'])) ?></span>
+            <strong><?= e(rupiah((string) $part['total_lapangan'])) ?></strong>
+          </div>
+        <?php endforeach; ?>
+        <p style="color:var(--sb-text-secondary);font-size:.85rem;margin-top:6px">Belum checkout</p>
+      <?php endif; ?>
 
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px">
         <?php if ($res['status'] === 'Menunggu Pembayaran'): ?>
@@ -62,6 +121,9 @@ $canRate = $res['status'] === 'Selesai' && empty($res['rating_id']);
         </div>
       </div>
 
+      <?php if (!empty($res['slots'])): ?>
+        <p>Ubah satu slot pada tanggal yang sama. Pembatalan reservasi berlaku untuk semua slot.</p>
+      <?php else: ?>
       <form action="/reservasi/detail" method="get" style="display:flex;gap:10px;align-items:end;margin-bottom:14px">
         <input type="hidden" name="id" value="<?= (int) $res['id'] ?>">
         <div class="sb-field" style="flex:1">
@@ -71,10 +133,20 @@ $canRate = $res['status'] === 'Selesai' && empty($res['rating_id']);
         <button class="sb-btn sb-btn--outline" type="submit" style="height:44px">Cek Slot Pengganti</button>
       </form>
 
+      <?php endif; ?>
       <form action="/reservasi/reschedule" method="post" style="display:flex;flex-direction:column;gap:12px">
         <input type="hidden" name="csrf" value="<?= e($csrfToken ?? '') ?>">
         <input type="hidden" name="reservation_id" value="<?= (int) $res['id'] ?>">
         <div class="sb-field">
+          <?php if (!empty($res['slots'])): ?>
+            <label class="sb-label" for="sourceSlot">Slot yang dipindahkan</label>
+            <select id="sourceSlot" name="source_schedule_id" class="sb-input" required style="margin-bottom:10px">
+              <option value="">Pilih slot asal</option>
+              <?php foreach ($res['slots'] as $part): ?>
+                <option value="<?= (int) $part['schedule_id'] ?>"><?= e($part['court_name'] . ' · ' . format_jam_slot($part['jam_mulai'], $part['jam_selesai']) . ' · ' . rupiah($part['total_lapangan'])) ?></option>
+              <?php endforeach; ?>
+            </select>
+          <?php endif; ?>
           <label class="sb-label" for="cmbJam">Pilih Slot Pengganti (<?= e(format_tanggal_id($targetDate, true)) ?>) <span class="req">*</span></label>
           <select id="cmbJam" name="new_schedule_id" data-sb-select>
             <option value="">Pilih slot pengganti yang tersedia</option>
@@ -120,7 +192,7 @@ $canRate = $res['status'] === 'Selesai' && empty($res['rating_id']);
     <?php if ($canRate): ?>
     <section class="sb-card">
       <h2 class="sb-card__title" style="margin-bottom:4px">Beri Rating &amp; Ulasan Lapangan</h2>
-      <p class="sb-card__sub" style="margin-bottom:14px">Sesi Anda telah selesai. Berikan penilaian 1-5 bintang untuk <?= e($res['court_name']) ?>.</p>
+      <p class="sb-card__sub" style="margin-bottom:14px">Sesi Anda telah selesai. Berikan penilaian 1-5 bintang untuk <?= e($res['court_name']) ?> (lapangan utama).</p>
       <form action="/reservasi/rating" method="post" style="display:flex;flex-direction:column;gap:14px">
         <input type="hidden" name="csrf" value="<?= e($csrfToken ?? '') ?>">
         <input type="hidden" name="reservation_id" value="<?= (int) $res['id'] ?>">

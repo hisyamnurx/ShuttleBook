@@ -42,7 +42,7 @@ final class RatingService
             if ((int) $res['user_id'] !== $userId) {
                 throw new RuntimeException('Hanya pemilik reservasi yang dapat memberikan rating.');
             }
-            if ($res['status'] !== 'Selesai') {
+            if ($res['status'] !== 'Selesai' || !ReservationRepository::hasEnded($res)) {
                 throw new InvalidArgumentException('Rating hanya dapat diberikan setelah reservasi berstatus Selesai.');
             }
             if (!empty($res['rating_id'])) {

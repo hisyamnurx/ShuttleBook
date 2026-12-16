@@ -29,8 +29,8 @@
         <div style="display:flex;justify-content:space-between;align-items:center;gap:14px;padding-bottom:16px;border-bottom:1px solid var(--sb-border)">
           <div>
             <span class="sb-badge sb-badge--warning">Booking Lapangan · <?= e($r['kode_booking']) ?></span>
-            <h3 style="font-size:1.08rem;margin-top:6px"><?= e($r['court_name']) ?></h3>
-            <p style="font-size:0.86rem;color:var(--sb-text-secondary)"><?= e(format_tanggal_id((string) $r['tanggal'])) ?> · <?= e(format_jam_slot((string) $r['jam_mulai'], (string) $r['jam_selesai'])) ?></p>
+            <h3 style="font-size:1.08rem;margin-top:6px"><?= e(!empty($r['slots']) ? count($r['slots']).' slot' : $r['court_name']) ?></h3>
+            <p style="font-size:0.86rem;color:var(--sb-text-secondary)"><?= e(format_tanggal_id((string) $r['tanggal'])) ?> · <?= e(\ShuttleBook\Http\View::slotTimes($r)) ?></p>
           </div>
           <div style="text-align:right">
             <strong style="font-size:1.05rem"><?= e(rupiah((string) $r['total_lapangan'])) ?></strong>

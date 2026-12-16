@@ -131,7 +131,16 @@
       dateInput.addEventListener('change', () => filterForm.submit());
     }
     if (courtSelect && filterForm) {
-      courtSelect.addEventListener('change', () => filterForm.submit());
+      courtSelect.addEventListener('change', () => {
+        if (chosen.size) {
+          const carry = document.createElement('input');
+          carry.type = 'hidden';
+          carry.name = 'pilihan';
+          carry.value = [...chosen.keys()].join(',');
+          filterForm.append(carry);
+        }
+        filterForm.submit();
+      });
     }
 
     document.querySelectorAll('[data-date-quick]').forEach((chip) => {
@@ -156,29 +165,82 @@
       });
     });
 
-    document.addEventListener('click', (e) => {
-      const pill = e.target.closest('[data-slot-select]');
-      if (!pill || pill.disabled) return;
-
-      const sid = pill.getAttribute('data-slot-id');
-      document.querySelectorAll('[data-slot-select]').forEach((el) => {
-        el.classList.toggle('is-selected', el.getAttribute('data-slot-id') === sid);
+    if (!form || !slotInput) return;
+    const chosen = new Map();
+    const list = document.getElementById('pickedSlots');
+    const buttons = [...document.querySelectorAll('[data-slot-select]')];
+    const initialCourt = summaryCourt.textContent;
+    function render() {
+      const items = [...chosen.values()].sort((a,b) => a.timeLabel.localeCompare(b.timeLabel) || a.courtName.localeCompare(b.courtName));
+      for (const btn of buttons) {
+        const pressed = chosen.has(btn.dataset.slotId);
+        btn.classList.toggle('is-selected', pressed);
+        btn.setAttribute('aria-pressed', String(pressed));
+        if (!btn.disabled && btn.closest('[data-view-panel="matrix"]')) btn.textContent = pressed ? 'Dipilih' : 'Pilih';
+      }
+      const courts = new Set(items.map(x => x.courtName));
+      const minutes = items.reduce((total,x) => total + Number(x.minutes), 0);
+      summaryCourt.textContent = courts.size > 1 ? courts.size + ' lapangan' : items[0]?.courtName || initialCourt;
+      summaryTime.textContent = items.length > 1 ? items.length + ' slot dipilih' : items[0]?.timeLabel || 'Belum dipilih';
+      summaryDuration.textContent = [minutes >= 60 && Math.floor(minutes / 60) + ' jam', minutes % 60 && minutes % 60 + ' menit'].filter(Boolean).join(' ') || '-';
+      summaryPrice.textContent = formatRupiah(items.reduce((sum,x) => sum + Number(x.price), 0));
+      submitBtn.disabled = !items.length;
+      slotInput.value = items[0]?.slotId || '';
+      if (items.length) form.elements.court_id.value = items[0].courtId;
+      form.querySelectorAll('[name="extra_slots[]"]').forEach(el => el.remove());
+      list.replaceChildren();
+      items.forEach((item,i) => {
+        if (i > 0) {
+          const input = document.createElement('input');
+          input.type = 'hidden';
+          input.name = 'extra_slots[]';
+          input.value = item.slotId;
+          form.append(input);
+        }
+        const row = document.createElement('div');
+        row.className = 'sb-picked';
+        const name = document.createElement('div');
+        name.style.flex = '1';
+        name.textContent = item.courtName;
+        const time = document.createElement('small');
+        time.style.display = 'block';
+        time.textContent = item.timeLabel;
+        name.append(time);
+        const price = document.createElement('strong');
+        price.textContent = formatRupiah(item.price);
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.setAttribute('aria-label', 'Lepas ' + item.courtName + ' ' + item.timeLabel);
+        remove.textContent = '×';
+        remove.addEventListener('click', () => { chosen.delete(item.slotId); render(); });
+        row.append(name,price,remove);
+        list.append(row);
       });
-
-      if (slotInput) slotInput.value = sid;
-      if (summaryCourt) summaryCourt.textContent = pill.getAttribute('data-court-name') || '-';
-      if (summaryDate) summaryDate.textContent = pill.getAttribute('data-date-label') || '-';
-      if (summaryTime) summaryTime.textContent = pill.getAttribute('data-time-label') || '-';
-      if (summaryDuration) summaryDuration.textContent = pill.getAttribute('data-duration-label') || '1 jam';
-      if (summaryPrice) summaryPrice.textContent = formatRupiah(pill.getAttribute('data-price') || 0);
-      if (submitBtn) submitBtn.disabled = false;
-    });
+    }
+    const url = new URL(location.href);
+    for (const id of (url.searchParams.get('pilihan') || '').split(',')) {
+      const match = buttons.find(btn => !btn.disabled && btn.dataset.slotId === id);
+      if (match) chosen.set(id,match.dataset);
+    }
+    if (url.searchParams.has('pilihan')) {
+      url.searchParams.delete('pilihan');
+      history.replaceState(history.state, '', url);
+    }
+    for (const btn of buttons) {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.slotId;
+        if (chosen.has(id)) chosen.delete(id);
+        else chosen.set(id,btn.dataset);
+        render();
+      });
+    }
+    render();
 
     if (form) {
       form.addEventListener('submit', (e) => {
         if (!slotInput || !slotInput.value) {
           e.preventDefault();
-          window.sbToast('warning', 'Pilih salah satu slot jadwal yang tersedia sebelum booking.');
+          window.sbToast('warning', 'Pilih minimal satu slot jadwal yang tersedia sebelum booking.');
         }
       });
     }

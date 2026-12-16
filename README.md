@@ -59,14 +59,18 @@ Jalankan layanan MySQL. Dari folder proyek, masuk dengan akun pengelola MySQL lo
 mysql -h 127.0.0.1 -P 3306 -u root -p
 ```
 
-Jalankan perintah ini di konsol MySQL **hanya jika database `shuttlebook` belum ada**. Skema awal membuat 15 tabel dan lima akun demo. Migrasi melengkapinya menjadi 17 tabel. Jika terjadi kesalahan, hentikan proses dan periksa penyebabnya.
+Jalankan perintah ini di konsol MySQL **hanya jika database `shuttlebook` belum ada**. Skema awal membuat 15 tabel dan lima akun demo. Migrasi 02 dan 03 melengkapinya menjadi 18 tabel. Migrasi 04 menambahkan kolom riwayat pada tabel reservasi. Jika terjadi kesalahan, hentikan proses dan periksa penyebabnya.
 
 ```sql
 SOURCE database/01_schema_base.sql
 USE shuttlebook;
 SOURCE database/02_migration_operational.sql
+SOURCE database/03_reservation_slots.sql
+SOURCE database/04_closed_snapshot.sql
 SHOW TABLES;
 ```
+
+Untuk memperbarui instalasi lama, cadangkan database dan pilih database ShuttleBook. Jalankan migrasi 03 dan 04 untuk versi 17 tabel atau hanya migrasi 04 jika tabel reservation_slots sudah ada. Jadwal disimpan saat reservasi ditutup. Riwayat yang ditutup sebelum migrasi tetap memakai data jadwal yang tersedia.
 
 Gunakan akun MySQL lokal khusus aplikasi. Jika belum ada, ganti penanda kata sandi berikut dengan kata sandi lokal baru, lalu jalankan perintah ini. Untuk akun yang sudah ada, cukup berikan hak yang diperlukan. Samakan kredensial dengan `.env`.
 
@@ -90,6 +94,12 @@ Buka [aplikasi lokal](http://127.0.0.1:8080/). Hentikan server dengan Ctrl+C. Ji
 **Cara cepat di Windows.** Setelah langkah instalasi dan seed selesai, klik dua kali `start.bat` sebagai pengganti perintah `php -S`. Klik `stop.bat` untuk menghentikan server yang dijalankan dengan cara ini. Kedua tombol menggunakan skrip pendukung `scripts/server.ps1`. Skrip memprioritaskan PHP portabel di `runtime/php86/` jika tersedia, lalu mencari `php.exe` di PATH. Runtime tidak disertakan.
 
 Mode bawaan hanya melayani komputer sendiri. Jika port 8080 terpakai, gunakan alamat yang ditampilkan. Untuk jaringan tepercaya, `.\start.bat -Lan` mengaktifkan akses LAN dan dapat meminta izin firewall. Hentikan server dengan `stop.bat` setelah selesai.
+
+## Pesan beberapa jam dan lapangan
+
+Pada halaman Lapangan, pilih tanggal, lalu klik satu atau beberapa jam. Buka Matriks Semua untuk memilih lapangan lain pada tanggal yang sama. Klik lagi slot hijau atau tanda silang pada ringkasan untuk melepas pilihan. Mengganti tanggal mengosongkan pilihan.
+
+Semua slot dibayar dalam satu transaksi. Jika salah satu slot sudah diambil, sistem menolak seluruh pilihan. Rincian biaya tersedia di Riwayat melalui Detail & Aksi dan pada invoice. Untuk reservasi gabungan, perubahan jadwal berlaku per slot pada tanggal yang sama. Pembatalan berlaku untuk seluruh reservasi.
 
 ## Akun demo lokal
 
@@ -125,6 +135,8 @@ Di konsol MySQL, sesuaikan nama akun aplikasi jika berbeda.
 SOURCE storage/schema_test.sql
 USE shuttlebook_test;
 SOURCE database/02_migration_operational.sql
+SOURCE database/03_reservation_slots.sql
+SOURCE database/04_closed_snapshot.sql
 GRANT SELECT, INSERT, UPDATE, DELETE ON shuttlebook_test.* TO 'shuttlebook_app'@'127.0.0.1';
 EXIT
 ```

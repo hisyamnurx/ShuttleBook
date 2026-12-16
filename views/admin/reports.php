@@ -12,7 +12,7 @@ $qsExport = http_build_query([
 <div class="sb-page-head">
   <div>
     <h1>Laporan Operasional</h1>
-    <p class="sb-page-head__sub">Pendapatan transaksi Lunas, booking, produk terjual, sewa raket, dan utilisasi lapangan.</p>
+    <p class="sb-page-head__sub">Pendapatan bruto mencakup semua transaksi Lunas dalam periode terpilih. Filter lapangan, produk, dan raket hanya berlaku pada rincian terkait.</p>
   </div>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     <a class="sb-btn sb-btn--outline sb-btn--sm" href="/admin/laporan/export?<?= e($qsExport) ?>&amp;format=csv">Ekspor CSV</a>

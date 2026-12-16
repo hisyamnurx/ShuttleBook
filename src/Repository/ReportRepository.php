@@ -73,9 +73,11 @@ final class ReportRepository
     /** @return list<array<string, mixed>> */
     public function getBookingReport(string $dateFrom, string $dateTo, ?int $courtId = null, string $status = ''): array
     {
-        $sql = 'SELECT c.nama AS court_name, r.status, COUNT(*) AS jumlah, COALESCE(SUM(r.total_lapangan), 0) AS nilai_lapangan
+        $sql = 'SELECT c.nama AS court_name, r.status, COUNT(DISTINCT r.id) AS jumlah,
+                       COALESCE(SUM(COALESCE(rs.amount,r.total_lapangan)), 0) AS nilai_lapangan
                 FROM reservations r
-                JOIN schedules s ON s.id = r.schedule_id
+                LEFT JOIN reservation_slots rs ON rs.reservation_id=r.id
+                JOIN schedules s ON s.id = COALESCE(rs.schedule_id,r.schedule_id)
                 JOIN courts c ON c.id = s.court_id
                 WHERE s.tanggal BETWEEN :dfrom AND :dto';
         $params = ['dfrom' => $dateFrom, 'dto' => $dateTo];

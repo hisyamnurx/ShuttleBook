@@ -71,6 +71,7 @@ final class LaporanService
         $put(['LAPORAN OPERASIONAL SHUTTLEBOOK', $report['date_from'] . ' s/d ' . $report['date_to']]);
         $put([]);
         $put(['RINGKASAN PENDAPATAN (TRANSAKSI LUNAS)']);
+        $put(['Pendapatan bruto mencakup semua transaksi Lunas dalam periode terpilih. Filter lapangan, produk, dan raket hanya berlaku pada rincian terkait.']);
         $put(['Total Transaksi Lunas', 'Pendapatan Booking', 'Pendapatan Produk', 'Pendapatan Sewa Raket', 'Total Pendapatan']);
         $rev = $report['revenue'];
         $put([
@@ -173,7 +174,7 @@ final class LaporanService
         </style></head><body>
         <div class="head"><h1>Laporan Operasional ShuttleBook</h1><div class="sub">Periode: ' . $esc($report['date_from']) . ' s/d ' . $esc($report['date_to']) . ' · Dicetak ' . date('Y-m-d H:i') . ' WIB</div></div>
         <table class="kpis"><tr>
-            <td><div class="k-lbl">Total Pendapatan</div><div class="k-val">' . $esc(rupiah($rev['total_pendapatan'])) . '</div></td>
+            <td><div class="k-lbl">Pendapatan bruto periode (semua transaksi Lunas)</div><div class="k-val">' . $esc(rupiah($rev['total_pendapatan'])) . '</div></td>
             <td><div class="k-lbl">Transaksi Lunas</div><div class="k-val">' . (int) $rev['total_transaksi_lunas'] . '</div></td>
             <td><div class="k-lbl">Pendapatan Booking</div><div class="k-val">' . $esc(rupiah($rev['pendapatan_booking'])) . '</div></td>
             <td><div class="k-lbl">Produk & Sewa Raket</div><div class="k-val">' . $esc(rupiah((string) ((float) $rev['pendapatan_produk'] + (float) $rev['pendapatan_sewa']))) . '</div></td>

@@ -30,13 +30,22 @@ final class PdfInvoiceGenerator
      *
      * @param array<string, mixed> $data
      */
-    public function generateInvoicePdf(string $nomorInvoice, array $data): string
+    public function generateInvoicePdf(string $nomorInvoice, array $data, bool $exclusive = false): string
     {
         $html = $this->renderInvoiceHtml($nomorInvoice, $data);
         $bytes = $this->renderPdfBytes($html, 'A4', 'portrait');
         $safeName = preg_replace('/[^A-Za-z0-9_\-]/', '_', $nomorInvoice) . '.pdf';
         $fullPath = $this->storageDir . '/' . $safeName;
-        if (file_put_contents($fullPath, $bytes) === false) {
+        if ($exclusive) {
+            $file = @fopen($fullPath, 'xb');
+            if (!$file) throw new RuntimeException('Nomor invoice tidak tersedia. Coba lagi.');
+            $written = fwrite($file, $bytes);
+            fclose($file);
+            if ($written !== strlen($bytes)) {
+                unlink($fullPath);
+                throw new RuntimeException('Penulisan invoice tidak lengkap.');
+            }
+        } elseif (file_put_contents($fullPath, $bytes) === false) {
             throw new RuntimeException('Gagal menulis berkas invoice PDF.');
         }
         return 'invoices/' . $safeName;
@@ -89,11 +98,13 @@ final class PdfInvoiceGenerator
 
         $rowsHtml = '';
         if ($res) {
-            $slotLabel = $esc(($res['court_name'] ?? 'Lapangan') . ' · ' . format_tanggal_id((string) $res['tanggal'], true) . ' (' . substr((string) $res['jam_mulai'], 0, 5) . '-' . substr((string) $res['jam_selesai'], 0, 5) . ')');
-            $rowsHtml .= '<tr><td>Sewa Lapangan<br><small style="color:#526462">' . $slotLabel . ' · Kode: ' . $esc((string) $res['kode_booking']) . '</small></td>'
-                . '<td style="text-align:center">1 slot</td>'
-                . '<td style="text-align:right">' . $esc(rupiah((string) $res['total_lapangan'])) . '</td>'
-                . '<td style="text-align:right"><strong>' . $esc(rupiah((string) $res['total_lapangan'])) . '</strong></td></tr>';
+            foreach (($res['slots'] ?? []) ?: [$res] as $part) {
+                $slotLabel = $esc(($part['court_name'] ?? 'Lapangan') . ' · ' . format_tanggal_id((string) $part['tanggal'], true) . ' (' . substr((string) $part['jam_mulai'], 0, 5) . '-' . substr((string) $part['jam_selesai'], 0, 5) . ')');
+                $rowsHtml .= '<tr><td>Sewa Lapangan<br><small style="color:#526462">' . $slotLabel . ' · Kode: ' . $esc((string) $res['kode_booking']) . '</small></td>'
+                    . '<td style="text-align:center">1 slot</td>'
+                    . '<td style="text-align:right">' . $esc(rupiah((string) $part['total_lapangan'])) . '</td>'
+                    . '<td style="text-align:right"><strong>' . $esc(rupiah((string) $part['total_lapangan'])) . '</strong></td></tr>';
+            }
         }
         foreach ($rentals as $r) {
             $rName = $r['nama_item'] ?: ($r['racket_name'] ?? 'Sewa Raket');

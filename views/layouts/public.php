@@ -142,7 +142,7 @@ $cartQty = (int) ($cartCount ?? 0);
 </div>
 
 <script src="/assets/js/app.js?v=20261210"></script>
-<script src="/assets/js/booking.js"></script>
+<script src="/assets/js/booking.js?v=multi16"></script>
 <script src="/assets/js/cart-pos.js?v=20261210"></script>
 </body>
 </html>

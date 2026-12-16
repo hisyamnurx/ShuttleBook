@@ -26,9 +26,9 @@ final class CourtScheduleRepository
     }
 
     /** @return ?array<string, mixed> */
-    public function findCourtById(int $courtId): ?array
+    public function findCourtById(int $courtId, bool $lock = false): ?array
     {
-        $stmt = $this->pdo->prepare('SELECT * FROM courts WHERE id = :id LIMIT 1');
+        $stmt = $this->pdo->prepare('SELECT * FROM courts WHERE id = :id LIMIT 1' . ($lock ? ' FOR UPDATE' : ''));
         $stmt->execute(['id' => $courtId]);
         $row = $stmt->fetch();
         return $row ?: null;
@@ -70,7 +70,8 @@ final class CourtScheduleRepository
                        r.id AS active_reservation_id, r.kode_booking, r.status AS reservation_status, r.expires_at
                 FROM schedules s
                 JOIN courts c ON c.id = s.court_id
-                LEFT JOIN reservations r ON r.active_schedule_id = s.id
+                LEFT JOIN reservation_slots rs ON rs.active_schedule_id=s.id
+                LEFT JOIN reservations r ON r.id=rs.reservation_id OR (rs.reservation_id IS NULL AND r.active_schedule_id=s.id)
                 WHERE s.tanggal = :tanggal';
         $params = ['tanggal' => $tanggal];
         if ($onlyActiveCourts) {
@@ -92,7 +93,8 @@ final class CourtScheduleRepository
         $sql = 'SELECT s.*, c.nama AS court_name, c.harga_per_jam, r.kode_booking, r.status AS reservation_status
                 FROM schedules s
                 JOIN courts c ON c.id = s.court_id
-                LEFT JOIN reservations r ON r.active_schedule_id = s.id
+                LEFT JOIN reservation_slots rs ON rs.active_schedule_id=s.id
+                LEFT JOIN reservations r ON r.id=rs.reservation_id OR (rs.reservation_id IS NULL AND r.active_schedule_id=s.id)
                 WHERE 1=1';
         $params = [];
         if ($tanggal !== null && $tanggal !== '') {
@@ -125,7 +127,23 @@ final class CourtScheduleRepository
         return $row ?: null;
     }
 
-    public function hasOverlap(int $courtId, string $tanggal, string $jamMulai, string $jamSelesai, ?int $excludeScheduleId = null): bool
+    public function lockCourts(array $ids): void
+    {
+        $list = implode(',', array_map('intval', $ids));
+        $courts = $this->pdo->query("SELECT DISTINCT court_id FROM schedules WHERE id IN ($list) ORDER BY court_id")->fetchAll(PDO::FETCH_COLUMN);
+        foreach ($courts as $id) {
+            $this->findCourtById((int) $id, true);
+        }
+    }
+
+    public function assertFreeInterval(array $slot): void
+    {
+        if ($this->hasOverlap((int) $slot['court_id'], $slot['tanggal'], $slot['jam_mulai'], $slot['jam_selesai'], (int) $slot['id'], true)) {
+            throw new \RuntimeException('Waktu bertabrakan dengan reservasi lain. Pilih slot lain.');
+        }
+    }
+
+    public function hasOverlap(int $courtId, string $tanggal, string $jamMulai, string $jamSelesai, ?int $excludeScheduleId = null, bool $occupiedOnly = false): bool
     {
         $sql = 'SELECT 1 FROM schedules
                 WHERE court_id = :cid AND tanggal = :tgl AND jam_mulai < :end AND jam_selesai > :start';
@@ -139,7 +157,10 @@ final class CourtScheduleRepository
             $sql .= ' AND id <> :ex';
             $params['ex'] = $excludeScheduleId;
         }
-        $sql .= ' LIMIT 1';
+        if ($occupiedOnly) {
+            $sql .= " AND status_slot IN ('Ditahan','Terpesan')";
+        }
+        $sql .= ' LIMIT 1' . ($this->pdo->inTransaction() ? ' FOR UPDATE' : '');
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($params);
         return (bool) $stmt->fetchColumn();
@@ -181,14 +202,14 @@ final class CourtScheduleRepository
     }
 
     /** @return array<int, int> Jumlah slot tersedia per court_id pada tanggal yang dipilih. */
-    public function countAvailableByCourt(string $tanggal): array
+    public function countAvailableByCourt(string $tanggal, ?\DateTimeImmutable $now = null): array
     {
         $stmt = $this->pdo->prepare(
             "SELECT court_id, COUNT(*) AS cnt FROM schedules
-             WHERE tanggal = :tgl AND status_slot = 'Tersedia'
+             WHERE tanggal = :tgl AND status_slot = 'Tersedia' AND TIMESTAMP(tanggal,jam_selesai) > :now
              GROUP BY court_id"
         );
-        $stmt->execute(['tgl' => $tanggal]);
+        $stmt->execute(['tgl' => $tanggal, 'now' => ($now ?? new \DateTimeImmutable())->format('Y-m-d H:i:s')]);
         $map = [];
         foreach ($stmt->fetchAll() as $r) {
             $map[(int) $r['court_id']] = (int) $r['cnt'];

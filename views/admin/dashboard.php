@@ -123,9 +123,9 @@ $utilPct = (int) $snap['total_slots_today'] > 0 ? round(($usedSlots / $totalSlot
           <tr>
             <td><strong><?= e($r['kode_booking']) ?></strong></td>
             <td><?= e($r['user_name']) ?></td>
-            <td><?= e($r['court_name']) ?></td>
+            <td><?= e(!empty($r['slots']) ? count($r['slots']).' slot' : $r['court_name']) ?></td>
             <td><?= e(format_tanggal_id((string) $r['tanggal'], true)) ?></td>
-            <td><?= e(format_jam_slot((string) $r['jam_mulai'], (string) $r['jam_selesai'])) ?></td>
+            <td><?= e(\ShuttleBook\Http\View::slotTimes($r)) ?></td>
             <td><span class="sb-badge <?= e(View::badgeClass((string) $r['status'])) ?>"><?= e($r['status']) ?></span></td>
             <td><a class="sb-btn sb-btn--outline sb-btn--sm" href="/admin/reservasi?detail=<?= (int) $r['id'] ?>">Detail</a></td>
           </tr>

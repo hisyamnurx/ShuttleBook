@@ -33,13 +33,15 @@
         <?php if (!empty($summary['reservation'])): ?>
           <?php $r = $summary['reservation']; ?>
           <p style="font-size:0.86rem;color:var(--sb-text-secondary);margin-bottom:14px"><?= e(format_tanggal_id((string) $r['tanggal'])) ?> · Kode: <strong><?= e($r['kode_booking']) ?></strong></p>
-          <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--sb-border)">
-            <div>
-              <strong><?= e($r['court_name']) ?></strong>
-              <div style="font-size:0.84rem;color:var(--sb-text-secondary)"><?= e(format_jam_slot((string) $r['jam_mulai'], (string) $r['jam_selesai'])) ?></div>
-            </div>
-            <strong><?= e(rupiah((string) $r['total_lapangan'])) ?></strong>
-          </div>
+          <?php foreach (($r['slots'] ?? []) ?: [$r] as $part): ?>
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--sb-border)">
+                <div>
+                  <strong><?= e($part['court_name']) ?></strong>
+                  <div style="font-size:0.84rem;color:var(--sb-text-secondary)"><?= e(format_jam_slot((string) $part['jam_mulai'], (string) $part['jam_selesai'])) ?></div>
+                </div>
+                <strong><?= e(rupiah((string) $part['total_lapangan'])) ?></strong>
+              </div>
+          <?php endforeach; ?>
         <?php else: ?>
           <p style="font-size:0.86rem;color:var(--sb-text-secondary);margin-bottom:14px">Transaksi pembelian perlengkapan / POS tanpa booking lapangan.</p>
         <?php endif; ?>
@@ -191,6 +193,7 @@
       <section class="sb-card">
         <h2 style="font-size:1.15rem;margin-bottom:14px">Metode pembayaran</h2>
         <form id="sb-checkout-form" action="/checkout" method="post" style="display:flex;flex-direction:column;gap:12px">
+          <input type="hidden" name="checkout_key" value="<?= e($checkoutKey) ?>">
           <input type="hidden" name="csrf" value="<?= e($csrfToken ?? '') ?>">
 
           <div class="sb-pay-option is-selected" data-method-card>
@@ -293,8 +296,8 @@
             <?php $resCancel = $summary['reservation']; ?>
             <input type="hidden" name="reservation_id" value="<?= (int) $resCancel['id'] ?>">
             <div style="background:var(--sb-surface-subtle);border:1px solid var(--sb-border);border-radius:var(--sb-radius-sm);padding:12px 14px;font-size:0.88rem">
-              <div style="font-weight:700;color:var(--sb-ink)"><?= e($resCancel['court_name']) ?></div>
-              <div style="color:var(--sb-text-secondary);margin-top:2px"><?= e(format_tanggal_id((string) $resCancel['tanggal'])) ?> · <?= e(format_jam_slot((string) $resCancel['jam_mulai'], (string) $resCancel['jam_selesai'])) ?></div>
+              <div style="font-weight:700;color:var(--sb-ink)"><?= e(!empty($resCancel['slots']) ? count($resCancel['slots']).' slot' : $resCancel['court_name']) ?></div>
+              <div style="color:var(--sb-text-secondary);margin-top:2px"><?= e(format_tanggal_id((string) $resCancel['tanggal'])) ?> · <?= e(\ShuttleBook\Http\View::slotTimes($resCancel)) ?></div>
               <div style="font-size:0.8rem;color:var(--sb-text-muted);margin-top:4px">Kode booking: <strong><?= e($resCancel['kode_booking']) ?></strong></div>
             </div>
             <p style="font-size:0.9rem;color:var(--sb-text-secondary);margin:0">Slot lapangan yang sedang ditahan akan langsung dilepas kembali ke jadwal tersedia dan seluruh item di keranjang checkout akan dikosongkan.</p>

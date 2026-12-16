@@ -436,3 +436,5 @@
     grid-template-columns: 1fr;
   }
 }
+
+.sb-split-main > * { min-width: 0; max-width: 100%; }

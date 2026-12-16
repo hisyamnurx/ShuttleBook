@@ -144,7 +144,7 @@
                   <strong><?= e($p['kode_booking'] ?: $p['nomor_transaksi']) ?></strong>
                   <span class="sb-badge sb-badge--warning">Pending</span>
                 </div>
-                <div style="font-size:0.84rem;color:var(--sb-text-secondary)"><?= e($p['user_name']) ?> · <?= e($p['court_name'] ? ($p['court_name'] . ' ' . format_jam_slot((string) $p['jam_mulai'], (string) $p['jam_selesai'])) : 'POS Tanpa Booking') ?></div>
+                <div style="font-size:0.84rem;color:var(--sb-text-secondary)"><?= e($p['user_name']) ?> · <?= e(!empty($p['slot_count']) ? $p['slot_count'] . ' slot' : ($p['court_name'] ? ($p['court_name'] . ' ' . format_jam_slot((string) $p['jam_mulai'], (string) $p['jam_selesai'])) : 'POS Tanpa Booking')) ?></div>
               </div>
               <strong><?= e(rupiah((string) $p['grand_total'])) ?></strong>
             </a>
@@ -163,7 +163,7 @@
         <?php $tx = $selectedDetail['transaction']; $r = $selectedDetail['reservation']; ?>
         <div style="background:var(--sb-bg);padding:12px 14px;border-radius:10px;border:1px solid var(--sb-border);margin-bottom:14px;font-size:0.86rem">
           <div><strong><?= e($tx['nomor_transaksi']) ?></strong> · <?= e($selectedDetail['customer']['nama_lengkap'] ?? '-') ?></div>
-          <?php if ($r): ?><div><?= e($r['kode_booking']) ?> · <?= e($r['court_name']) ?></div><?php endif; ?>
+          <?php if ($r): ?><div><?= e($r['kode_booking']) ?> · <?= e(!empty($r['slots']) ? View::slotTimes($r) : $r['court_name']) ?></div><?php endif; ?>
           <div style="margin-top:4px">Status: <span class="sb-badge <?= e(View::badgeClass((string) $tx['status'])) ?>"><?= e($tx['status']) ?></span></div>
         </div>
 
